@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 YAi. All rights reserved. -->
+<resources>
+    <string name="mate_brand">Slyx Mate</string>
+    <string name="mate_live">Каналы</string>
+    <string name="mate_watch">Смотреть</string>
+    <string name="mate_favorite_on">В избранном</string>
+    <string name="mate_more">Ещё</string>
+    <string name="mate_parental">Родительский контроль</string>
+    <string name="mate_control">Управление</string>
+    <string name="mate_categories">Категории</string>
+    <string name="mate_movies">Фильмы</string>
+    <string name="mate_series">Сериалы</string>
+    <string name="mate_profile">Сменить профиль</string>
+    <string name="mate_resume">Продолжить</string>
+    <string name="mate_refresh_portal">Обновить портал</string>
+    <string name="mate_refresh_playlist">Обновить плейлист</string>
+    <string name="mate_refresh_guide">Обновить телепрограмму</string>
+    <string name="mate_sync_all">Синхронизировать всё</string>
+    <string name="mate_launch_on">Быстрый запуск: вкл.</string>
+    <string name="mate_launch_off">Быстрый запуск: выкл.</string>
+    <string name="mate_locked">Категория закрыта PIN-кодом</string>
+    <string name="mate_no_picture">Предпросмотр выключен</string>
+</resources>

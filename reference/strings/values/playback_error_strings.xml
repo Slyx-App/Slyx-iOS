@@ -1,0 +1,5 @@
+<!-- Copyright (C) 2026 YAi. All rights reserved. -->
+<resources>
+    <string name="playback_error_log">Playback error log</string>
+    <string name="playback_error_empty">No playback errors recorded</string>
+</resources>

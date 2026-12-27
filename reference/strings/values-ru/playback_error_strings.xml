@@ -1,0 +1,5 @@
+<!-- Copyright (C) 2026 YAi. All rights reserved. -->
+<resources>
+    <string name="playback_error_log">Журнал ошибок</string>
+    <string name="playback_error_empty">Ошибок воспроизведения пока нет</string>
+</resources>

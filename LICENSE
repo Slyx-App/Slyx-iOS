@@ -1,0 +1,13 @@
+Copyright (C) 2026 YAi. All rights reserved.
+
+Slyx Player and its core (yai-player-core).
+
+This software and its source code are proprietary and confidential.
+It is intended exclusively for the copyright holder's own products.
+The fact that the source code can be viewed does not grant any right to use it.
+No part of this software may be copied, modified, distributed, published,
+sublicensed or used in any form without prior written permission of the
+copyright holder.
+
+Third-party libraries used by this software (OkHttp, kotlinx.coroutines,
+kotlinx.serialization, JUnit) remain under their own licenses.

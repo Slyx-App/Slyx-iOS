@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 YAi. All rights reserved. -->
+<resources>
+    <string name="mate_brand">Slyx Mate</string>
+    <string name="mate_live">Channels</string>
+    <string name="mate_watch">Watch</string>
+    <string name="mate_favorite_on">In favourites</string>
+    <string name="mate_more">More</string>
+    <string name="mate_parental">Parental control</string>
+    <string name="mate_control">Control</string>
+    <string name="mate_categories">Categories</string>
+    <string name="mate_movies">Films</string>
+    <string name="mate_series">Series</string>
+    <string name="mate_profile">Change profile</string>
+    <string name="mate_resume">Continue</string>
+    <string name="mate_refresh_portal">Update the portal</string>
+    <string name="mate_refresh_playlist">Update the playlist</string>
+    <string name="mate_refresh_guide">Update the TV guide</string>
+    <string name="mate_sync_all">Sync everything</string>
+    <string name="mate_launch_on">Quick launch: on</string>
+    <string name="mate_launch_off">Quick launch: off</string>
+    <string name="mate_locked">This category is locked with a PIN</string>
+    <string name="mate_no_picture">Preview is off</string>
+</resources>

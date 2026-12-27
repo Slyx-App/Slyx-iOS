@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 YAi. All rights reserved. -->
+<resources>
+    <string name="nav_home">Головна</string>
+    <string name="nav_tv">Ефір</string>
+    <string name="nav_guide">Телегід</string>
+    <string name="nav_movies">Фільми</string>
+    <string name="nav_library">Медіатека</string>
+    <string name="nav_sound">Звук</string>
+    <string name="nav_search">Пошук</string>
+    <string name="nav_settings">Налаштування</string>
+    <string name="nav_favorites">Обране</string>
+</resources>

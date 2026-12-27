@@ -1,0 +1,24 @@
+<!-- Copyright (C) 2026 YAi. All rights reserved. -->
+<resources>
+    <string name="update_version">Версия %1$s (%2$s)</string>
+    <string name="update_check">Проверить обновления</string>
+    <string name="update_checking">Проверяем обновления…</string>
+    <string name="update_available">Доступно обновление %1$s</string>
+    <string name="update_install">Обновить</string>
+    <string name="update_cancel">Отмена</string>
+    <string name="update_open_settings">Открыть настройки</string>
+    <string name="update_permission_explanation">В настройках включите «Разрешить установку из этого источника» для этого приложения, затем нажмите «Назад».</string>
+    <string name="update_permission_denied">Разрешите приложению устанавливать обновления и повторите попытку.</string>
+    <string name="update_settings_unavailable">Откройте настройки Android и разрешите этому приложению устанавливать неизвестные приложения.</string>
+    <string name="update_downloading">Скачивание… %1$d%%</string>
+    <string name="update_none">Обновлений нет.</string>
+    <string name="update_network_failed">Не удалось связаться с сервером обновлений. Проверьте подключение и повторите попытку.</string>
+    <string name="update_invalid_metadata">Описание обновления повреждено. Повторите попытку позже.</string>
+    <string name="update_integrity_failed">Размер файла или контрольная сумма не совпали. Попробуйте скачать обновление ещё раз.</string>
+    <string name="update_signature_mismatch">Это обновление подписано другим ключом, поставить его поверх нельзя.</string>
+    <string name="update_install_failed">Android не удалось установить обновление.</string>
+    <string name="update_install_cancelled">Установка отменена.</string>
+    <string name="update_install_ready">Установить</string>
+    <string name="update_ready">Файл скачан. Нажмите «Установить» и подтвердите в окне Android.</string>
+    <string name="update_no_space">Мало свободного места для установки. Освободите хотя бы 300 МБ и нажмите ещё раз.</string>
+</resources>

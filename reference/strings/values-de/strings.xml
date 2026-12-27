@@ -1,0 +1,14 @@
+<!-- Copyright (C) 2026 YAi. All rights reserved. -->
+<resources>
+    <string name="nav_home">Start</string>
+    <string name="nav_tv">Live-TV</string>
+    <string name="nav_guide">TV-Programm</string>
+    <string name="nav_movies">Filme</string>
+    <string name="nav_library">Meine Mediathek</string>
+    <string name="nav_sound">Ton</string>
+    <string name="nav_search">Suche</string>
+    <string name="nav_settings">Einstellungen</string>
+
+    <string name="nav_favorites">@string/tv_favorites</string>
+
+</resources>

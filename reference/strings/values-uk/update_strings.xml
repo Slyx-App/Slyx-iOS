@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copyright (C) 2026 YAi. All rights reserved. -->
+<resources>
+    <string name="update_version">Версія %1$s (%2$s)</string>
+    <string name="update_check">Перевірити оновлення</string>
+    <string name="update_checking">Перевіряємо оновлення…</string>
+    <string name="update_available">Доступне оновлення %1$s</string>
+    <string name="update_install">Оновити</string>
+    <string name="update_cancel">Скасувати</string>
+    <string name="update_open_settings">Відкрити налаштування</string>
+    <string name="update_permission_explanation">У налаштуваннях увімкніть «Дозволити встановлення з цього джерела» для цього застосунку, потім натисніть «Назад».</string>
+    <string name="update_permission_denied">Дозвольте застосунку встановлювати оновлення й повторіть спробу.</string>
+    <string name="update_settings_unavailable">Відкрийте налаштування Android і дозвольте цьому застосунку встановлювати невідомі застосунки.</string>
+    <string name="update_downloading">Завантаження… %1$d%%</string>
+    <string name="update_none">Оновлень немає.</string>
+    <string name="update_network_failed">Не вдалося зв’язатися із сервером оновлень. Перевірте підключення й повторіть спробу.</string>
+    <string name="update_invalid_metadata">Опис оновлення пошкоджено. Повторіть спробу пізніше.</string>
+    <string name="update_integrity_failed">Розмір файлу або контрольна сума не збіглися. Спробуйте завантажити оновлення ще раз.</string>
+    <string name="update_signature_mismatch">Це оновлення підписано іншим ключем, встановити його поверх не можна.</string>
+    <string name="update_install_failed">Android не вдалося встановити оновлення.</string>
+    <string name="update_install_cancelled">Встановлення скасовано.</string>
+    <string name="update_install_ready">Встановити</string>
+    <string name="update_ready">Файл завантажено. Натисніть «Встановити» і підтвердьте у вікні Android.</string>
+    <string name="update_no_space">Замало вільного місця для встановлення. Звільніть хоча б 300 МБ і натисніть ще раз.</string>
+</resources>

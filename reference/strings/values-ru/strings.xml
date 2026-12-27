@@ -1,0 +1,14 @@
+<!-- Copyright (C) 2026 YAi. All rights reserved. -->
+<resources>
+    <string name="nav_home">Главная</string>
+    <string name="nav_tv">Эфир</string>
+    <string name="nav_guide">Телегид</string>
+    <string name="nav_movies">Фильмы</string>
+    <string name="nav_library">Моя медиатека</string>
+    <string name="nav_sound">Звук</string>
+    <string name="nav_search">Поиск</string>
+    <string name="nav_settings">Настройки</string>
+
+    <string name="nav_favorites">@string/tv_favorites</string>
+
+</resources>

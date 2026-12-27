@@ -1,0 +1,41 @@
+// Copyright (C) 2026 YAi. All rights reserved.
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+
+plugins {
+    kotlin("jvm") version "2.0.21" apply false
+    kotlin("multiplatform") version "2.0.21" apply false
+}
+
+/** Модули ядра, чей код уже в commonMain (уже перенесены). */
+val commonModules = setOf("model", "audio", "soundfx")
+
+subprojects {
+    // Ядро — Kotlin Multiplatform сейчас цель jvm,
+    // код переносится в commonMain по модулям; цели iOS добавим, когда начнём iPhone/iPad.
+    apply(plugin = "org.jetbrains.kotlin.multiplatform")
+
+    group = "com.yai.player.core"
+    version = "0.2.0"
+
+    extensions.configure<KotlinMultiplatformExtension> {
+        jvm {
+            compilerOptions.jvmTarget.set(JvmTarget.JVM_11)
+        }
+        // Модули, уже перенесённые в commonMain, собираются ещё и под linuxX64: это проверка, что в общем коде
+        // нет вызовов только для JVM. Когда начнём iPhone, здесь же появятся iosArm64/iosSimulatorArm64.
+        if (project.name in commonModules) linuxX64()
+    }
+    tasks.withType<Test>().configureEach {
+        useJUnit()
+        testLogging { events("failed", "skipped") }
+    }
+
+    dependencies {
+        "jvmTestImplementation"("junit:junit:4.13.2")
+        // модулям без сети (audio, local) поддельный сервер не нужен: у них только kotlin-stdlib и JUnit
+        if (project.name !in setOf("audio", "local")) {
+            "jvmTestImplementation"("com.squareup.okhttp3:mockwebserver:4.12.0")
+        }
+    }
+}
