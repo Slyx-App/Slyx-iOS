@@ -1,6 +1,6 @@
 Проверка Slyx Player для iPhone/iPad. Репозиторий Slyx-App/Slyx-iOS. Сначала проверь доступ на чтение и push. Отвечай по-русски.
 
-Прочитай TASK.md, PROGRESS.md, reports/01-ios.md.
+Прочитай TASK.md, PROGRESS.md, reports/01-ios.md. Если работа разработчика лежит не в main, а в его ветке — проверяй эту ветку.
 
 1. Не верь отметкам «готово»: проверь каждый пункт TASK.md по коду, тестам и сборке GitHub Actions.
 2. Сравни reports/screens с reference/screens, выпиши расхождения.
