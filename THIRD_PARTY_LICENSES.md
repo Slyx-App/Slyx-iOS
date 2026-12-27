@@ -10,6 +10,8 @@ LICENSE проекта не меняется. Ниже — библиотеки,
 | kotlinx-datetime | 0.6.1 | Apache-2.0 | даты и часовые пояса |
 | Ktor client core | 2.3.12 | Apache-2.0 | HTTP на всех платформах |
 | Ktor client CIO | 2.3.12 | Apache-2.0 | HTTP на JVM |
+| Ktor client Darwin | 2.3.12 | Apache-2.0 | HTTP на iOS |
+| Okio | 3.9.0 | Apache-2.0 | распаковка gzip |
 | OkHttp MockWebServer | 4.12.0 | Apache-2.0 | только JVM-тесты |
 | JUnit | 4.13.2 | EPL-1.0 | только JVM-тесты, в приложение не входит |
 

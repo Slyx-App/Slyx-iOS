@@ -11,4 +11,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "yai-player-core"
-include("model", "common", "m3u", "xtream", "stalker", "xmltv", "audio", "local", "features", "soundfx")
+include("model", "common", "m3u", "xtream", "stalker", "xmltv", "audio", "local", "features", "soundfx", "shared")

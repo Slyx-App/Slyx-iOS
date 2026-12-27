@@ -10,7 +10,7 @@
 | 0.2 README, LICENSE, TOKENS, экраны, строки | готово | Просмотрены все 52 PNG в `reference/screens`, TOKENS.md, строки ru/en/de/uk. |
 | 0.3 PROGRESS.md | готово | Эта таблица. |
 | 1.1 Ядро в commonMain | готово | `./gradlew jvmTest` зелёный. Сеть — Ktor, даты — kotlinx-datetime, gzip/хеши/кодировки — свой код и expect/actual. OkHttp остался только в тестах (MockWebServer). |
-| 1.2 Цели iosArm64 / iosSimulatorArm64 | не начато | На Linux iOS-цель не собрать: проверка в CI. |
+| 1.2 Цели iosArm64 / iosSimulatorArm64 | не проверено | Цели объявлены, модуль `shared` собирает статический `SlyxCore`. На этой Linux-машине Apple-цели не компилируются; `:shared:compileKotlinJvm` и `jvmTest` зелёные. Сборка фреймворка — в ios.yml. |
 | 1.3 Проект ios/ | не начато | |
 | 1.4 .github/workflows/ios.yml | не начато | |
 | 2.1 Экран «Кто смотрит?» | не начато | |

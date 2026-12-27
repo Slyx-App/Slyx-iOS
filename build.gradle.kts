@@ -25,6 +25,12 @@ subprojects {
         // Модули, уже перенесённые в commonMain, собираются ещё и под linuxX64: это проверка, что в общем коде
         // нет вызовов только для JVM. Когда начнём iPhone, здесь же появятся iosArm64/iosSimulatorArm64.
         if (project.name in commonModules) linuxX64()
+        // Apple-цели собираются только на macOS: на Linux их объявление ломает конфигурацию Gradle.
+        val mac = System.getProperty("os.name").orEmpty().contains("Mac", ignoreCase = true)
+        if (mac) {
+            iosArm64()
+            iosSimulatorArm64()
+        }
     }
     tasks.withType<Test>().configureEach {
         useJUnit()
