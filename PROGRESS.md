@@ -12,7 +12,7 @@
 | 1.1 Ядро в commonMain | готово | `./gradlew jvmTest` зелёный. Сеть — Ktor, даты — kotlinx-datetime, gzip/хеши/кодировки — свой код и expect/actual. OkHttp остался только в тестах (MockWebServer). |
 | 1.2 Цели iosArm64 / iosSimulatorArm64 | не проверено | Цели объявлены, модуль `shared` собирает статический `SlyxCore`. На этой Linux-машине Apple-цели не компилируются; `:shared:compileKotlinJvm` и `jvmTest` зелёные. Сборка фреймворка — в ios.yml. |
 | 1.3 Проект ios/ | не проверено | SwiftUI, обоснование в reports/ui-choice.md. На Linux Xcode нет, сборка приложения не запускалась. |
-| 1.4 .github/workflows/ios.yml | не проверено | Workflow добавлен: тесты ядра, фреймворк, симуляторы iPhone и iPad, UI-тесты, неподписанный ipa. Результат CI ещё не получен. |
+| 1.4 .github/workflows/ios.yml | в работе | Первый запуск отменён: «The configuration 'macos-14-arm64-us-default' is not supported». Меняю runner на macos-latest. |
 | 2.1 Экран «Кто смотрит?» | не начато | |
 | 2.2 Добавление плейлиста | не начато | |
 | 2.3 Проверка и управление источниками | не начато | |
