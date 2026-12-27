@@ -9,6 +9,7 @@ on:
 jobs:
   ios:
     runs-on: macos-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -25,32 +26,39 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
+      - name: Доступные симуляторы
+        run: xcrun simctl list devices available
+
       - name: Сборка под симулятор iPhone
         run: |
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'platform=iOS Simulator,name=iPhone 15' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'platform=iOS Simulator,name=iPhone 17' -configuration Debug CODE_SIGNING_ALLOWED=NO build
 
       - name: Сборка под симулятор iPad
         run: |
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (4th generation)' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -configuration Debug CODE_SIGNING_ALLOWED=NO build
 
       - name: UI-тесты и снимки
         run: |
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'platform=iOS Simulator,name=iPhone 15' -configuration Debug CODE_SIGNING_ALLOWED=NO test -only-testing:SlyxUITests -resultBundlePath TestResults.xcresult || true
+          set -o pipefail
+          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'platform=iOS Simulator,name=iPhone 17' -configuration Debug CODE_SIGNING_ALLOWED=NO test -only-testing:SlyxUITests -resultBundlePath TestResults.xcresult
           mkdir -p reports/screens
-          xcrun xcresulttool export object --legacy --path TestResults.xcresult --output-path reports/screens --type directory || true
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path reports/screens
 
       - name: Неподписанный ipa
         run: |
           xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'Slyx.app' -path '*Release-iphoneos*' | head -n 1)
+          test -n "$APP"
           mkdir -p Payload
           cp -R "$APP" Payload/
           zip -r Slyx-unsigned.ipa Payload
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: slyx-ios
           path: |
             Slyx-unsigned.ipa
             reports/screens
             TestResults.xcresult
+          if-no-files-found: warn
