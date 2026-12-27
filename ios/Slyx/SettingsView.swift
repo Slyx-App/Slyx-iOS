@@ -1,0 +1,107 @@
+// Copyright (C) 2026 YAi. All rights reserved.
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct SettingsView: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var importing = false
+    @State private var exportURL: URL?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(store.t("sources")) {
+                    NavigationLink(store.t("sources")) { SourcesView() }
+                        .accessibilityIdentifier("settings-sources")
+                }
+                Section(store.t("language")) {
+                    Picker(store.t("language"), selection: $store.language) {
+                        Text("Русский").tag("ru")
+                        Text("English").tag("en")
+                        Text("Deutsch").tag("de")
+                        Text("Українська").tag("uk")
+                    }
+                    .accessibilityIdentifier("settings-language")
+                }
+                Section(store.t("theme")) {
+                    Picker(store.t("theme"), selection: $store.theme) {
+                        Text("Неон").tag("neon")
+                        Text("Глобус").tag("globus")
+                        Text("Рубин").tag("ruby")
+                        Text("Фиолет").tag("violet")
+                        Text("Океан").tag("ocean")
+                        Text("Золото").tag("gold")
+                    }
+                    Picker("Вид", selection: $store.appearance) {
+                        Text("Тёмная").tag("dark")
+                        Text("Светлая").tag("light")
+                        Text("Системная").tag("system")
+                    }
+                    Picker(store.t("classic"), selection: $store.shell) {
+                        Text(store.t("classic")).tag("classic")
+                        Text(store.t("vizo")).tag("vizo")
+                    }
+                    Picker(store.t("full"), selection: $store.mode) {
+                        Text(store.t("full")).tag("full")
+                        Text(store.t("lite")).tag("lite")
+                    }
+                }
+                Section(store.t("guide")) {
+                    Toggle(store.t("wifi"), isOn: $store.wifiOnly).accessibilityIdentifier("settings-wifi")
+                    Stepper("\(store.t("days")): \(store.keepDays)", value: $store.keepDays, in: 1...14)
+                }
+                Section(store.t("parental")) {
+                    SecureField(store.t("pin"), text: $store.parentalPin).accessibilityIdentifier("settings-pin")
+                    ForEach(Array(Set(store.channels.map(\.group))).sorted(), id: \.self) { group in
+                        Toggle(group, isOn: Binding(
+                            get: { !store.hiddenGroups.contains(group) },
+                            set: { on in
+                                if on { store.hiddenGroups.removeAll { $0 == group } }
+                                else if !store.hiddenGroups.contains(group) { store.hiddenGroups.append(group) }
+                            }
+                        ))
+                    }
+                }
+                Section(store.t("audio")) {
+                    Text("Эквалайзер и улучшатель считаются модулем audio. На iOS обработка идёт через AVAudioEngine, когда поток это позволяет.")
+                        .font(.footnote)
+                }
+                Section(store.t("local")) {
+                    Text(store.t("radio"))
+                    Text("Станции берутся только из вашего плейлиста.")
+                        .font(.footnote)
+                }
+                Section(store.t("export")) {
+                    Button(store.t("export")) { exportSources() }.accessibilityIdentifier("settings-export")
+                    Button(store.t("import")) { importing = true }.accessibilityIdentifier("settings-import")
+                }
+                Section(store.t("log")) {
+                    if store.log.isEmpty { Text(store.t("empty")) }
+                    ForEach(store.log, id: \.self) { Text($0).font(.footnote) }
+                }
+                Section {
+                    Button(store.t("profiles")) {
+                        store.currentProfile = nil
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("settings-profiles")
+                }
+            }
+            .navigationTitle(store.t("settings"))
+            .toolbar { Button(store.t("cancel")) { dismiss() } }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+                if case .success(let url) = result, let data = try? Data(contentsOf: url) {
+                    store.importSources(data)
+                }
+            }
+        }
+    }
+
+    private func exportSources() {
+        guard let data = store.exportSources() else { return }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("slyx-sources.json")
+        try? data.write(to: url)
+        exportURL = url
+    }
+}

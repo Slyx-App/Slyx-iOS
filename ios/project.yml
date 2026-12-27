@@ -1,0 +1,35 @@
+name: Slyx
+options:
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    PRODUCT_BUNDLE_IDENTIFIER: app.slyx.player
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGN_IDENTITY: ""
+targets:
+  Slyx:
+    type: application
+    platform: iOS
+    sources:
+      - Slyx
+    info:
+      path: Slyx/Info.plist
+    settings:
+      base:
+        INFOPLIST_FILE: Slyx/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+  SlyxUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - SlyxUITests
+    dependencies:
+      - target: Slyx
+    settings:
+      base:
+        TEST_TARGET_NAME: Slyx
+        GENERATE_INFOPLIST_FILE: YES
