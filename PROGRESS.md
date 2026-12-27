@@ -9,7 +9,7 @@
 | 0.1 Доступ на чтение и push | готово | Чтение есть. `git push --dry-run` в новую ветку и в `main` проходит. |
 | 0.2 README, LICENSE, TOKENS, экраны, строки | готово | Просмотрены все 52 PNG в `reference/screens`, TOKENS.md, строки ru/en/de/uk. |
 | 0.3 PROGRESS.md | готово | Эта таблица. |
-| 1.1 Ядро в commonMain | не начато | |
+| 1.1 Ядро в commonMain | готово | `./gradlew jvmTest` зелёный. Сеть — Ktor, даты — kotlinx-datetime, gzip/хеши/кодировки — свой код и expect/actual. OkHttp остался только в тестах (MockWebServer). |
 | 1.2 Цели iosArm64 / iosSimulatorArm64 | не начато | На Linux iOS-цель не собрать: проверка в CI. |
 | 1.3 Проект ios/ | не начато | |
 | 1.4 .github/workflows/ios.yml | не начато | |

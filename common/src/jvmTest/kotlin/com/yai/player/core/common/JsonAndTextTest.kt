@@ -7,7 +7,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.ZoneId
 
 class JsonAndTextTest {
     @Test
@@ -54,7 +53,7 @@ class JsonAndTextTest {
 
     @Test
     fun parsesCommonDateFormats() {
-        val utc = ZoneId.of("UTC")
+        val utc = ZoneId.UTC
         assertEquals(1798761599000L, TextUtil.parseDateMillis("2026-12-31 23:59:59", utc))
         assertEquals(1798761599000L, TextUtil.parseDateMillis("31.12.2026", utc))
         assertEquals(1798761540000L, TextUtil.parseDateMillis("December 31, 2026, 11:59 pm", utc))

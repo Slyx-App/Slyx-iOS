@@ -3,11 +3,9 @@ package com.yai.player.core.features.player
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.util.Locale
-
 class TrackTitleTest {
 
-    private val ru = Locale.forLanguageTag("ru")
+    private val ru = "ru"
 
     private fun kindRu(k: TrackTitleKind) = when (k) {
         TrackTitleKind.FORCED -> "Форсированные"
@@ -30,7 +28,7 @@ class TrackTitleTest {
     ) = TrackTitle.display(
         title = title,
         langCode = lang,
-        locale = ru,
+        localeTag = ru,
         kindText = ::kindRu,
         fallback = "Субтитры 4",
         separator = " · ",

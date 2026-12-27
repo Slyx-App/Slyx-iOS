@@ -1,6 +1,6 @@
 // Copyright (C) 2026 YAi. All rights reserved.
-
 dependencies {
-    "jvmMainImplementation"(project(":model"))
-    "jvmMainImplementation"(project(":audio"))
+    "commonMainImplementation"(project(":model"))
+    "commonMainImplementation"(project(":audio"))
+    "commonMainImplementation"("org.jetbrains.kotlinx:kotlinx-datetime:0.6.1")
 }
