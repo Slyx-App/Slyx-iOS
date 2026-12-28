@@ -7,18 +7,8 @@ dependencies {
     "commonMainApi"("io.ktor:ktor-client-core:2.3.12")
     "commonMainApi"("com.squareup.okio:okio:3.9.0")
     "jvmMainApi"("io.ktor:ktor-client-cio:2.3.12")
-}
-
-kotlin {
-    sourceSets {
-        // iosMain — промежуточный набор иерархии. Конфигурации iosMainApi на момент
-        // разбора этого файла ещё нет, поэтому зависимость добавляется здесь.
-        if (System.getProperty("os.name").orEmpty().contains("Mac", ignoreCase = true)) {
-            val iosMain by getting {
-                dependencies {
-                    api("io.ktor:ktor-client-darwin:2.3.12")
-                }
-            }
-        }
+    if (System.getProperty("os.name").orEmpty().contains("Mac", ignoreCase = true)) {
+        "iosArm64MainApi"("io.ktor:ktor-client-darwin:2.3.12")
+        "iosSimulatorArm64MainApi"("io.ktor:ktor-client-darwin:2.3.12")
     }
 }

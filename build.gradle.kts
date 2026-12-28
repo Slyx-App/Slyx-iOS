@@ -30,6 +30,13 @@ subprojects {
         if (mac) {
             iosArm64()
             iosSimulatorArm64()
+            // Промежуточный iosMain нужен каталогам src/iosMain. Шаблон иерархии
+            // на этих модулях его не создаёт: иначе iosMainApi не находится.
+            val commonMain = sourceSets.getByName("commonMain")
+            val iosMain = sourceSets.maybeCreate("iosMain")
+            iosMain.dependsOn(commonMain)
+            sourceSets.getByName("iosArm64Main").dependsOn(iosMain)
+            sourceSets.getByName("iosSimulatorArm64Main").dependsOn(iosMain)
         }
     }
     tasks.withType<Test>().configureEach {
