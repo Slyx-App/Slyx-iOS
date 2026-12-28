@@ -95,11 +95,11 @@ struct EqualizerPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle(store.t("eq") + " · VLC", isOn: $active).accessibilityIdentifier("eq-toggle")
             if active {
+                Toggle(store.t("clarity"), isOn: $clarity).accessibilityIdentifier("eq-clarity")
                 Text(store.t("soundBoost")).font(.footnote)
                 slider("low", $bass)
                 slider("mid", $mid)
                 slider("high", $treble)
-                Toggle(store.t("clarity"), isOn: $clarity).accessibilityIdentifier("eq-clarity")
             }
         }
         .padding()

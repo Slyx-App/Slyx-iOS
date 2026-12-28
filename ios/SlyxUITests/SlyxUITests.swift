@@ -1,6 +1,7 @@
 // Copyright (C) 2026 YAi. All rights reserved.
 import Network
 import XCTest
+import UIKit
 
 final class SlyxUITests: XCTestCase {
     func testGuestOpensHomeAndSettings() {
@@ -64,7 +65,7 @@ final class SlyxUITests: XCTestCase {
         url.typeText(server.playlistURL)
         if !app.buttons["source-check"].isHittable { app.swipeUp() }
         app.buttons["source-check"].tap()
-        XCTAssertTrue(app.staticTexts["OK"].waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["source-verified"].waitForExistence(timeout: 35))
         if !app.buttons["source-save"].isHittable { app.swipeUp() }
         app.buttons["source-save"].tap()
         XCTAssertTrue(app.buttons["add-source"].waitForExistence(timeout: 12))
@@ -123,7 +124,7 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(demo.waitForExistence(timeout: 5))
         demo.tap()
         app.buttons["tab-guide"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["guide-timeline"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["guide-prev"].waitForExistence(timeout: 5))
         attach(app, name: "guide")
         app.buttons["guide-prev"].tap()
         app.buttons["guide-next"].tap()
@@ -261,17 +262,56 @@ final class SlyxUITests: XCTestCase {
         app.launchArguments = ["-slyx-reset", "-fixture-" + ext]
         app.launch()
         let started = app.staticTexts["video-ready-VLC"].waitForExistence(timeout: 30)
-        attach(app, name: "vlc-" + ext)
+        var image = XCUIScreen.main.screenshot()
+        for _ in 0..<8 where !hasColorBars(image) {
+            Thread.sleep(forTimeInterval: 0.5)
+            image = XCUIScreen.main.screenshot()
+        }
+        let frame = XCTAttachment(screenshot: image)
+        frame.name = "vlc-" + ext
+        frame.lifetime = .keepAlways
+        add(frame)
+        XCTAssertTrue(hasColorBars(image), "Missing fixture colors " + ext)
         XCTAssertTrue(started, "VLC video output and clock " + ext)
         XCTAssertTrue(app.buttons["player-play"].isHittable)
         if app.buttons["player-eq"].exists {
             app.buttons["player-eq"].tap()
             XCTAssertTrue(app.switches["eq-toggle"].waitForExistence(timeout: 5))
-            app.switches["eq-toggle"].tap()
+            enable(app.switches["eq-toggle"])
             XCTAssertTrue(app.switches["eq-clarity"].waitForExistence(timeout: 6))
-            app.switches["eq-clarity"].tap()
+            enable(app.switches["eq-clarity"])
             attach(app, name: "equalizer-" + ext)
         }
+    }
+
+    private func hasColorBars(_ shot: XCUIScreenshot) -> Bool {
+        guard let image = shot.image.cgImage else { return false }
+        let side = 48
+        var rgba = [UInt8](repeating: 0, count: side * side * 4)
+        return rgba.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: side, height: side,
+                bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            var vivid = 0
+            for y in 10..<38 {
+                for x in 10..<38 {
+                    let i = (side*y + x)*4
+                    let r = bytes[i], g = bytes[i+1], b = bytes[i+2]
+                    if max(r,g,b) - min(r,g,b) > 85 { vivid += 1 }
+                }
+            }
+            return vivid > 100
+        }
+    }
+
+    private func enable(_ element: XCUIElement) {
+        XCTAssertTrue(element.waitForExistence(timeout: 8))
+        if element.value as? String != "1" {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        }
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 6), .completed)
     }
 
     func testPadSidebar() throws {

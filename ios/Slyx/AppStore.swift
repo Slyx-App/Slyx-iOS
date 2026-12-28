@@ -217,18 +217,28 @@ final class AppStore: ObservableObject {
         return sources.filter { $0.profileId == id }
     }
 
+    private var verified: (SourceRecord, ParsedPlaylist, Date)?
+    func clearVerification() { verified = nil }
+
     func checkAndSave(_ source: SourceRecord, checkOnly: Bool = false) async -> String? {
         loading = true
         defer { loading = false }
         do {
             var saved = source
             if saved.kind == "stalker" && saved.mac.isEmpty { saved.mac = PinHash.randomMac() }
-            let loaded = try await loadSource(saved)
+            let loaded: ParsedPlaylist
+            if !checkOnly, let cached = verified, cached.0 == saved, cached.2 > Date() {
+                loaded = cached.1
+            } else {
+                verified = nil
+                loaded = try await loadSource(saved)
+            }
+            verified = nil
             guard (currentProfile?.id ?? "guest") == saved.profileId else { return t("cancel") }
             if loaded.channels.isEmpty && loaded.movies.isEmpty {
                 return t("noContent")
             }
-            if checkOnly { return nil }
+            if checkOnly { verified = (saved, loaded, Date().addingTimeInterval(120)); return nil }
             if saved.id == "demo" && saved.url == "demo" { await loadDemo(); return nil }
             if let idx = sources.firstIndex(where: { $0.id == saved.id }) {
                 sources[idx] = saved

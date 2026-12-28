@@ -261,7 +261,6 @@ struct GuideView: View {
         .padding(.horizontal, 12)
         .foregroundStyle(store.palette.text)
         .background(CanvasBackground())
-        .accessibilityIdentifier("guide-timeline")
         .sheet(item: $schedule) { ch in NavigationStack { StationSchedule(channel: ch) } }
     }
 
@@ -513,6 +512,7 @@ struct SourceEditor: View {
                 .accessibilityIdentifier("source-kind")
                 TextField(source.kind == "m3u" ? store.t("url") : source.kind == "xtream" ? store.t("server") : store.t("portal"), text: $source.url)
                     .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled().keyboardType(.URL)
                     .accessibilityIdentifier("source-url")
                 if source.kind != "m3u" {
                     TextField(store.t("login"), text: $source.login).accessibilityIdentifier("source-login")
@@ -531,10 +531,14 @@ struct SourceEditor: View {
                 Toggle(store.t("enabled"), isOn: $source.enabled)
                 Toggle(store.t("refresh"), isOn: $source.refreshOnLaunch)
                 if store.loading { ProgressView() }
-                if let status { Text(status).foregroundStyle(status == "OK" ? Color.green : Color.red) }
                 Button(store.t("check")) {
                     if source.kind == "stalker" && source.mac.isEmpty { source.mac = randomMac() }
-                    Task { status = await store.checkAndSave(source, checkOnly: true) ?? "OK" }
+                    status = nil
+                    Task {
+                        let candidate = source
+                        let result = await store.checkAndSave(candidate, checkOnly: true)
+                        if candidate == source { status = result ?? "OK" }
+                    }
                 }
                 .disabled(store.loading)
                 .accessibilityIdentifier("source-check")
@@ -551,6 +555,16 @@ struct SourceEditor: View {
             .scrollContentBackground(.hidden)
             .background(CanvasBackground())
             .navigationTitle(store.t("sources")).navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .top) {
+                if let status {
+                    Text(status).foregroundStyle(status == "OK" ? Color.green : Color.red)
+                        .padding(8).frame(maxWidth: .infinity).background(.regularMaterial)
+                        .accessibilityIdentifier(status == "OK" ? "source-verified" : "source-error")
+                }
+            }
+            .onChange(of: source) { _ in status = nil; store.clearVerification() }
+            .onDisappear { store.clearVerification() }
+            .scrollDismissesKeyboard(.immediately)
             .toolbar { Button(store.t("cancel"), action: onClose).accessibilityIdentifier("source-cancel") }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
                 if case .success(let url) = result {

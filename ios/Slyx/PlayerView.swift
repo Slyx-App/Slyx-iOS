@@ -82,7 +82,7 @@ struct PlayerView: View {
         .background(Color.black.ignoresSafeArea())
         .sheet(isPresented: $tone, onDismiss: {
             if equalized && !useVlc { start() } else { vlc.applyTone() }
-        }) { EqualizerPanel().presentationDetents([.medium, .large]) }
+        }) { ScrollView { EqualizerPanel() }.presentationDetents([.large]) }
         .onAppear {
             if let movie = store.playingMovie { mediaKey = store.positionKey(movie.id) }
             ticking = true
@@ -111,6 +111,7 @@ struct PlayerView: View {
             }
             .accessibilityIdentifier("player-close")
             .accessibilityLabel(store.t("cancel"))
+            if let channel = store.playing { StationIcon(channel: channel) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline).lineLimit(1)
                 Text(engineName).accessibilityIdentifier(videoReady ? "video-ready-" + engineName : "video-waiting").font(.caption).foregroundStyle(.white.opacity(0.7))
@@ -126,7 +127,8 @@ struct PlayerView: View {
         .padding(.horizontal)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.black.opacity(0.55))
+        .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+        .padding(8)
     }
 
     private var controlBar: some View {
@@ -136,6 +138,7 @@ struct PlayerView: View {
                 Button(store.t("retry")) { retries = 0; start() }.accessibilityIdentifier("player-retry")
             }
             HStack(alignment: .bottom) {
+                if let channel = store.playing { StationIcon(channel: channel) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.caption).foregroundStyle(Color(red: 0.36, green: 0.83, blue: 0.65))
                     Text(store.playing.flatMap { store.currentProgramme($0.id)?.title } ?? title).font(.title3.bold()).foregroundStyle(.white).lineLimit(1)
@@ -201,7 +204,7 @@ struct PlayerView: View {
         Button(action: action) {
             Image(systemName: icon)
                 .frame(width: 42, height: 42)
-                .background(Circle().fill(Color.white.opacity(0.14)))
+                .background(Circle().fill(LinearGradient(colors: id == "player-play" ? [.cyan,.indigo] : [.cyan.opacity(0.32),.indigo.opacity(0.36)], startPoint: .topLeading, endPoint: .bottomTrailing)))
         }
         .accessibilityIdentifier(id)
         .accessibilityLabel(store.t(id == "player-next" ? "nextChannel" : id == "player-prev" ? "previousChannel" : String(id.dropFirst(7))))
