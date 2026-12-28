@@ -45,7 +45,9 @@ object M3uClassifier {
         val path = entry.url.substringBefore('?').substringBefore('|').lowercase()
         val extension = path.substringAfterLast('/').substringAfterLast('.', "")
         val group = entry.group.orEmpty()
-        val episode = findEpisode(entry.name, group)
+        // Every supported episode pattern includes a digit and one of these markers.
+        val episode = if (entry.name.any { it in "sSxXхХсС" } && entry.name.any { it.isDigit() })
+            findEpisode(entry.name, group) else null
 
         val kind = when {
             explicit == "live" || explicit == "stream" || explicit == "channel" -> ContentKind.LIVE

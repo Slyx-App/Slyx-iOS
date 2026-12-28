@@ -15,6 +15,10 @@ struct SettingsView: View {
     @State private var exportURL: URL?
 
     @State private var query = ""
+    @AppStorage("vizoRows") private var rows = false
+    @AppStorage("vizoBorder") private var borders = true
+    @AppStorage("vizoArt") private var art = true
+    @AppStorage("vizoGroups") private var groups = true
     @AppStorage("tiles") private var tiles = false
     @AppStorage("startLive") private var startLive = false
     @AppStorage("reduceMotion") private var reduceMotion = false
@@ -96,7 +100,12 @@ struct SettingsView: View {
                     Toggle(store.t("reduceMotion"), isOn: $reduceMotion)
                     Toggle(store.t("preview"), isOn: Binding(get: { !noPreview }, set: { noPreview = !$0 }))
                 case "layout":
-                    Toggle(store.t("tile"), isOn: $tiles)
+                    if store.shell == "vizo" {
+                        Toggle(store.t("vizoRows"), isOn: $rows)
+                        Toggle(store.t("vizoBorder"), isOn: $borders)
+                        Toggle(store.t("vizoArt"), isOn: $art)
+                        Toggle(store.t("vizoGroups"), isOn: $groups)
+                    } else { Toggle(store.t("tile"), isOn: $tiles) }
                     Toggle(store.t("textSize"), isOn: $largerText)
                 case "audio": EqualizerPanel()
                 case "player": playerPage
@@ -172,7 +181,20 @@ struct SettingsView: View {
 
     private var guidePage: some View {
         Section(store.t("guide")) {
-            Text(store.t("events") + " · " + String(store.programmes.count))
+            NavigationLink(store.t("guideCoverage")) { CoverageView() }.accessibilityIdentifier("guide-coverage")
+            Picker(store.t("guideMode"), selection: $store.refreshMode) {
+                Text(store.t("guideManual")).tag("manual")
+                Text(store.t("guideDaily")).tag("daily")
+                Text(store.t("guideInterval")).tag("interval")
+            }.accessibilityIdentifier("guide-mode")
+            if store.refreshMode == "daily" {
+                DatePicker(store.t("guideDaily"), selection: Binding(get: {
+                    Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double(store.refreshMinute) * 60)
+                }, set: {
+                    let parts = Calendar.current.dateComponents([.hour,.minute], from: $0)
+                    store.refreshMinute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+                }), displayedComponents: .hourAndMinute)
+            }
             Stepper(store.t("guideShift") + " · " + String(guideOffset), value: $guideOffset, in: -720...720, step: 15)
             Button(store.t("refreshAll")) { Task { await store.refreshEnabled() } }.disabled(store.loading)
             if store.loading { ProgressView() }

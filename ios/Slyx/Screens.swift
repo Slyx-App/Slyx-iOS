@@ -12,9 +12,9 @@ struct HomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 header
-                QuickSections()
-                if store.loading { ProgressView() }
-                if visible.isEmpty && store.visibleMovies().isEmpty {
+                if visible.isEmpty { QuickSections() }
+                if store.loading || !store.catalogReady { ProgressView() }
+                if store.catalogReady && visible.isEmpty && store.visibleMovies().isEmpty {
                     Text(store.t("needSource")).foregroundStyle(store.palette.secondary).padding()
                     NavigationLink(store.t("sources")) { SourcesView() }
                         .accessibilityIdentifier("home-sources")
@@ -25,20 +25,11 @@ struct HomeView: View {
                         Button {
                             store.openChannel(first)
                         } label: {
-                            ZStack(alignment: .bottomLeading) {
-                                LinearGradient(colors: [store.palette.accent.opacity(0.85), store.palette.bg], startPoint: .topTrailing, endPoint: .bottomLeading)
-                                    .frame(height: 280)
-                                    .clipShape(RoundedRectangle(cornerRadius: 20))
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Text(first.group).font(.caption.weight(.semibold)).foregroundStyle(store.palette.live)
-                                    Text(first.name).font(.largeTitle.bold()).foregroundStyle(.white)
-                                    Text(store.t("continue")).font(.subheadline).foregroundStyle(.white.opacity(0.8))
-                                }
-                                .padding()
-                            }
+                            HomeHero(channel: first)
                         }
                         .accessibilityIdentifier("home-banner")
                     }
+                    if !visible.isEmpty { QuickSections() }
                     if !store.recent.isEmpty {
                     Text(store.t("continue")).font(.headline).foregroundStyle(store.palette.text)
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -48,6 +39,24 @@ struct HomeView: View {
                             }
                         }
                     }
+                    }
+                    ForEach([false,true], id: \.self) { shows in
+                        let titles = Array(store.visibleMovies().lazy.filter { $0.series == shows }.prefix(16))
+                        if !titles.isEmpty {
+                            Text(store.t(shows ? "series" : "movies")).font(.headline)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack {
+                                    ForEach(titles) { item in
+                                        NavigationLink { SeriesDetail(item: item, series: shows) } label: {
+                                            VStack(alignment: .leading) {
+                                                PosterCard(label: item.name, art: item.poster)
+                                                Text(item.name).font(.caption).lineLimit(1)
+                                            }.frame(width: 158)
+                                        }.buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
                     }
                     ForEach(byGroup.keys.sorted(), id: \.self) { group in
                         Text(group).font(.headline).foregroundStyle(store.palette.text)
@@ -69,12 +78,12 @@ struct HomeView: View {
     private var header: some View { SectionHeader(name: "home") }
 
     private func channelChip(_ ch: ChannelItem) -> some View {
-        Button(ch.name) {
-            store.openChannel(ch)
-        }
-        .padding(10)
-        .background(store.palette.card)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        Button { store.openChannel(ch) } label: {
+            VStack(alignment: .leading) {
+                PosterCard(label: ch.name, art: ch.logo)
+                Text(ch.name).font(.caption).lineLimit(1)
+            }.frame(width: 158)
+        }.buttonStyle(.plain)
         .accessibilityIdentifier("channel-\(ch.id)")
     }
 }
@@ -85,6 +94,10 @@ struct LiveView: View {
     @State private var group = ""
     @State private var sort = "default"
     @AppStorage("tiles") private var tiles = false
+    @AppStorage("vizoRows") private var rows = false
+    @AppStorage("vizoBorder") private var borders = true
+    @AppStorage("vizoArt") private var art = true
+    @AppStorage("vizoGroups") private var groups = true
     @State private var preview: ChannelItem?
     @State private var schedule: ChannelItem?
     @Environment(\.verticalSizeClass) private var heightClass
@@ -107,7 +120,7 @@ struct LiveView: View {
                     chip(store.t("all"), "")
                     chip(store.t("favorites"), "__fav")
                     chip(store.t("recent"), "__recent")
-                    ForEach(Array(Set(store.visibleChannels().map(\.group))).sorted(), id: \.self) { g in chip(g, g) }
+                    if store.shell != "vizo" || groups { ForEach(Array(Set(store.visibleChannels().map(\.group))).sorted(), id: \.self) { g in chip(g, g) } }
                 }
                 .padding(.horizontal)
             }
@@ -115,7 +128,7 @@ struct LiveView: View {
                 OnAirPreview(channel: current).padding(.horizontal, 12)
                     .onChange(of: store.playing) { if $0 == nil { store.startPreview(current) } }
             }
-            if tiles || store.shell == "vizo" {
+            if (store.shell == "vizo" ? !rows : tiles) {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: store.shell == "vizo" ? 164 : 118))]) {
                         ForEach(filtered) { ch in
@@ -127,7 +140,10 @@ struct LiveView: View {
                                     StationIcon(channel: ch)
                                     Text(ch.name).bold().lineLimit(2)
                                     ProgrammeSummary(channel: ch)
-                                }.padding(10).frame(maxWidth: .infinity, minHeight: 140, alignment: .leading).glass()
+                                }.padding(10).frame(maxWidth: .infinity, minHeight: 140, alignment: .leading)
+                                .background { if store.shell == "vizo" && art { AsyncImage(url: URL(string: ch.logo)) { image in image.resizable().scaledToFit().opacity(0.18) } placeholder: { Color.clear } } }
+                                .background(store.palette.card.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(borders ? 0.23 : 0)))
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("live-" + ch.id)
@@ -497,11 +513,38 @@ struct SourceEditor: View {
     @State var source: SourceRecord
     var onClose: () -> Void
     @State private var status: String?
+    private func sourceType(_ kind: String, _ detail: String, _ icon: String, _ color: Color) -> some View {
+        Button {
+            source.kind = kind
+            choosing = false
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon).foregroundStyle(.white).font(.title2)
+                    .frame(width: 52,height: 52).background(color.gradient, in: RoundedRectangle(cornerRadius: 15))
+                VStack(alignment: .leading) {
+                    Text(store.t(kind)).font(.headline)
+                    Text(store.t(detail)).font(.subheadline).foregroundStyle(store.palette.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right")
+            }.padding(14).glass(24)
+        }
+        .foregroundStyle(store.palette.text)
+        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        .accessibilityIdentifier("choose-" + kind)
+    }
+
+    @State private var choosing = false
     @State private var importing = false
 
     var body: some View {
         NavigationStack {
             Form {
+                if choosing {
+                    sourceType("m3u", "byFile", "plus.square.fill", .blue)
+                    sourceType("xtream", "byServer", "lock.fill", .indigo)
+                    sourceType("stalker", "byPortal", "tv", .pink)
+                } else {
                 TextField(store.t("name"), text: $source.name).accessibilityIdentifier("source-name")
                 Picker(store.t("sources"), selection: $source.kind) {
                     Text(store.t("m3u")).tag("m3u")
@@ -540,7 +583,7 @@ struct SourceEditor: View {
                         if candidate == source { status = result ?? "OK" }
                     }
                 }
-                .disabled(store.loading)
+                .disabled(store.loading || !store.catalogReady)
                 .accessibilityIdentifier("source-check")
                 Button(store.t("save")) {
                     Task {
@@ -551,10 +594,12 @@ struct SourceEditor: View {
                 }
                 .disabled(store.loading)
                 .accessibilityIdentifier("source-save")
+                }
             }
             .scrollContentBackground(.hidden)
             .background(CanvasBackground())
-            .navigationTitle(store.t("sources")).navigationBarTitleDisplayMode(.inline)
+            .onAppear { choosing = source.url.isEmpty && source.name.isEmpty }
+            .navigationTitle(store.t(choosing ? "chooseSource" : "sources")).navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top) {
                 if let status {
                     Text(status).foregroundStyle(status == "OK" ? Color.green : Color.red)

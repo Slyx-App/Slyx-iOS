@@ -80,8 +80,8 @@ final class CatalogStore: @unchecked Sendable {
         queue.sync {
             let cutoff = Date().timeIntervalSince1970 - Double(max(keepDays, 1)) * 86400
             exec("BEGIN IMMEDIATE;")
-            run("DELETE FROM programmes WHERE stop < ?;", [cutoff])
-            insertProgrammes(items)
+            exec("DELETE FROM programmes;")
+            insertProgrammes(items.filter { $0.stop >= cutoff })
             exec("COMMIT;")
         }
     }

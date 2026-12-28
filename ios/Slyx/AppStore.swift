@@ -16,7 +16,7 @@ final class AppStore: ObservableObject {
     @Published var sources: [SourceRecord] = []
     @Published var channels: [ChannelItem] = []
     @Published var movies: [MovieItem] = []
-    @Published var programmes: [ProgrammeItem] = [] { didSet { guideIndex = Dictionary(grouping: programmes, by: \.channelId) } }
+    @Published var programmes: [ProgrammeItem] = []
     @Published var recent: [String] = []
     @Published var language = "ru"
     @Published var theme = "neon"
@@ -119,14 +119,32 @@ final class AppStore: ObservableObject {
         return Int(info.resident_size / 1_048_576)
     }
 
+    @Published var refreshMode = UserDefaults.standard.string(forKey: "guideRefreshMode") ?? "interval" {
+        didSet { UserDefaults.standard.set(refreshMode, forKey: "guideRefreshMode") }
+    }
+    @Published var refreshMinute = UserDefaults.standard.integer(forKey: "guideRefreshMinute") {
+        didSet { UserDefaults.standard.set(refreshMinute, forKey: "guideRefreshMinute") }
+    }
+
     private func startRefreshLoop() {
         Task { [weak self] in
-            while let self {
-                let hours = max(self.refreshHours, 1)
-                try? await Task.sleep(nanoseconds: UInt64(hours) * 3600 * 1_000_000_000)
-                await self.refreshEnabled()
+            while self != nil {
+                try? await Task.sleep(nanoseconds: 45_000_000_000)
+                guard let self, !Task.isCancelled else { return }
+                await self.refreshIfDue()
             }
         }
+    }
+
+    func refreshIfDue() async {
+        guard catalogReady, !loading, let pid = currentProfile?.id, refreshMode != "manual" else { return }
+        let last = UserDefaults.standard.object(forKey: "lastRefresh." + pid) as? Date ?? .distantPast
+        let now = Date()
+        if refreshMode == "daily" {
+            let time = Calendar.current.startOfDay(for: now).addingTimeInterval(Double(refreshMinute) * 60)
+            guard now >= time && last < time else { return }
+        } else if now.timeIntervalSince(last) < Double(max(refreshHours, 1)) * 3600 { return }
+        await refreshEnabled()
     }
 
     var palette: Palette {
@@ -140,8 +158,8 @@ final class AppStore: ObservableObject {
         channels = channelMap[profile.id] ?? []
         movies = movieMap[profile.id] ?? []
         recent = recentMap[profile.id] ?? []
-        if sources.contains(where: { $0.profileId == profile.id && $0.enabled && $0.refreshOnLaunch }) {
-            Task { await refreshEnabled() }
+        if catalogReady, refreshMode != "manual", sources.contains(where: { $0.profileId == profile.id && $0.enabled && $0.refreshOnLaunch }) {
+            Task { await refreshEnabled(launchOnly: true) }
         }
     }
 
@@ -168,29 +186,42 @@ final class AppStore: ObservableObject {
     }
 
     func loadDemo() async {
-        guard let pid = currentProfile?.id else { return }
+        guard let pid = currentProfile?.id, catalogReady else { return }
         let source = SourceRecord(id: "demo", profileId: pid, name: t("demo"), kind: "m3u", url: "demo", login: "", password: "", mac: "", serial: "", model: "MAG250", enabled: true, refreshOnLaunch: false, epgUrls: [])
         let parsed = await Task.detached { PlaylistParser.parse(Self.demoPlaylist) }.value
         guard currentProfile?.id == pid else { return }
         episodes.merge(parsed.episodes) { _, new in new }
         if let idx = sources.firstIndex(where: { $0.id == "demo" && $0.profileId == pid }) { sources[idx] = source }
         else { sources.append(source) }
-        channelMap[pid] = parsed.channels
-        movieMap[pid] = parsed.movies
-        channels = parsed.channels
-        movies = parsed.movies
+        let existingChannels = channels
+        let existingMovies = movies
+        let combined = await Task.detached {
+            (existingChannels.filter { $0.id.contains("|") } + parsed.channels,
+             existingMovies.filter { $0.id.contains("|") } + parsed.movies)
+        }.value
+        guard currentProfile?.id == pid else { return }
+        channels = combined.0
+        movies = combined.1
+        channelMap[pid] = channels
+        movieMap[pid] = movies
         cacheEpisodes()
         let now = Date().timeIntervalSince1970
         let hour = floor(now / 3600) * 3600
-        programmes = parsed.channels.flatMap { channel in
+        let previewGuide = parsed.channels.flatMap { channel in
             (-6...12).map { offset in
                 let start = hour + Double(offset) * 3600
                 return ProgrammeItem(id: "demo-" + channel.id + "-" + String(offset), channelId: channel.id,
                                      title: channel.name + " · " + String(offset + 7), start: start, stop: start + 3600, detail: "")
             }
         }
+        let combinedGuide = await Task.detached { [programmes] in
+            let all = programmes.filter { !$0.id.hasPrefix("demo-") } + previewGuide
+            return (all, Dictionary(grouping: all, by: \.channelId))
+        }.value
+        guideIndex = combinedGuide.1
+        programmes = combinedGuide.0
         await Task.detached { [catalog, programmes, keepDays] in
-            catalog.replace(profile: pid, channels: parsed.channels, movies: parsed.movies)
+            catalog.replace(profile: pid, channels: combined.0, movies: combined.1)
             catalog.replaceProgrammes(programmes, keepDays: keepDays)
         }.value
         save()
@@ -221,6 +252,11 @@ final class AppStore: ObservableObject {
     func clearVerification() { verified = nil }
 
     func checkAndSave(_ source: SourceRecord, checkOnly: Bool = false) async -> String? {
+        guard catalogReady, !loading, source.profileId == currentProfile?.id else { return t("retry") }
+        if sourcesForCurrent().contains(where: {
+            $0.id != source.id && $0.kind == source.kind && $0.url == source.url &&
+            $0.login == source.login && $0.mac == source.mac
+        }) { return t("duplicateSource") }
         loading = true
         defer { loading = false }
         do {
@@ -240,7 +276,7 @@ final class AppStore: ObservableObject {
             }
             if checkOnly { verified = (saved, loaded, Date().addingTimeInterval(120)); return nil }
             if saved.id == "demo" && saved.url == "demo" { await loadDemo(); return nil }
-            if let idx = sources.firstIndex(where: { $0.id == saved.id }) {
+            if let idx = sources.firstIndex(where: { $0.id == saved.id && $0.profileId == saved.profileId }) {
                 sources[idx] = saved
             } else {
                 sources.append(saved)
@@ -249,24 +285,26 @@ final class AppStore: ObservableObject {
             let prefix = saved.id + "|"
             let oldChannels = channelMap[profileId] ?? []
             let oldMovies = movieMap[profileId] ?? []
+            let preserveDemo = sourcesForCurrent().contains { $0.id == "demo" }
             let oldGuide = programmes
             let merged = await Task.detached {
                 let prior = Dictionary(oldChannels.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                let kept = oldChannels.filter { !$0.id.hasPrefix(prefix) && $0.id.contains("|") } + loaded.channels.map { ch in
+                let kept = oldChannels.filter { !$0.id.hasPrefix(prefix) && (preserveDemo || $0.id.contains("|")) } + loaded.channels.map { ch in
                     var copy = ch
                     if let old = prior[ch.id] { copy.favorite = old.favorite; copy.hidden = old.hidden; copy.locked = old.locked }
                     return copy
                 }
                 let watched = Set(oldMovies.filter(\.watched).map(\.id))
-                let movies = oldMovies.filter { !$0.id.hasPrefix(prefix) && $0.id.contains("|") } + loaded.movies.map { item in
+                let movies = oldMovies.filter { !$0.id.hasPrefix(prefix) && (preserveDemo || $0.id.contains("|")) } + loaded.movies.map { item in
                     var copy = item
                     copy.watched = watched.contains(item.id)
                     return copy
                 }
                 let guide = oldGuide.filter { !$0.channelId.hasPrefix(prefix) } + loaded.guide
-                return (kept, movies, guide)
+                return (kept, movies, guide, Dictionary(grouping: guide, by: \.channelId))
             }.value
-            let (kept, moviesToStore, programmesToStore) = merged
+            let (kept, moviesToStore, programmesToStore, indexed) = merged
+            guideIndex = indexed
             channelMap[saved.profileId] = kept
             movieMap[saved.profileId] = moviesToStore
             if currentProfile?.id == saved.profileId {
@@ -290,12 +328,16 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func refreshEnabled() async {
+    func refreshEnabled(launchOnly: Bool = false) async {
+        guard !loading, catalogReady, let pid = currentProfile?.id else { return }
+        let targets = sourcesForCurrent().filter { $0.enabled && $0.id != "demo" && (!launchOnly || $0.refreshOnLaunch) }
+        guard !targets.isEmpty else { return }
         if wifiOnly, !(await Task.detached { self.onWiFi() }.value) {
             note(t("awaitWifi"))
             return
         }
-        for source in sourcesForCurrent() where source.enabled {
+        UserDefaults.standard.set(Date(), forKey: "lastRefresh." + pid)
+        for source in targets where currentProfile?.id == pid {
             _ = await checkAndSave(source)
         }
     }
@@ -330,6 +372,7 @@ final class AppStore: ObservableObject {
             movies = movieMap[source.profileId] ?? []
         }
         programmes.removeAll { $0.channelId.hasPrefix(prefix) }
+        guideIndex = guideIndex.filter { !$0.key.hasPrefix(prefix) }
         episodes = episodes.filter { !$0.key.hasPrefix(prefix) }
         cacheEpisodes()
         catalog.delete(profile: source.profileId, prefix: prefix)
@@ -424,6 +467,7 @@ final class AppStore: ObservableObject {
         let list = programmes.filter { ids.contains($0.channelId) }
         catalog.clearGuide(ids: list.map(\.id))
         programmes.removeAll { ids.contains($0.channelId) }
+        for id in ids { guideIndex.removeValue(forKey: id) }
     }
 
     func currentProgramme(_ id: String) -> ProgrammeItem? {
@@ -729,16 +773,19 @@ final class AppStore: ObservableObject {
             }
             let data = try? Data(contentsOf: file.deletingLastPathComponent().appendingPathComponent("episodes.json"))
             let cached = data.flatMap { try? JSONDecoder().decode([String: [EpisodeItem]].self, from: $0) }
-            return (channels, movies, catalog.programmes(), cached)
+            let guide = catalog.programmes()
+            return (channels, movies, guide, cached, Dictionary(grouping: guide, by: \.channelId))
         }.value
         episodes.merge(loaded.3 ?? [:]) { current, _ in current }
         channelMap = loaded.0
         movieMap = loaded.1
+        guideIndex = loaded.4
         programmes = loaded.2
         catalogReady = true
         if let id = currentProfile?.id {
             channels = channelMap[id] ?? []
             movies = movieMap[id] ?? []
+            if refreshMode != "manual" { await refreshEnabled(launchOnly: true) }
         }
     }
 

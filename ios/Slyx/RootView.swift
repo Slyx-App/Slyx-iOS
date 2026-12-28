@@ -89,13 +89,13 @@ struct WhoView: View {
 
     var body: some View {
         ScrollView {
-        VStack(spacing: 24) {
+        VStack(spacing: 19) {
             Brand()
             Text(store.t("who")).font(.title.bold()).foregroundStyle(store.palette.text)
-            Button { remote = true } label: { Label(store.t("remote"), systemImage: "appletvremote.gen1") }.buttonStyle(.bordered).accessibilityIdentifier("open-remote")
             Text(store.t("welcome")).font(.footnote).foregroundStyle(store.palette.secondary)
+            Button { remote = true } label: { Label(store.t("remote"), systemImage: "appletvremote.gen1") }.padding(.horizontal,22).padding(.vertical,12).glass(25).foregroundStyle(store.palette.text).accessibilityIdentifier("open-remote")
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 22) {
+                HStack(spacing: 30) {
                     ForEach(store.profiles.filter { !store.hiddenProfileIDs.contains($0.id) }) { profile in
                         Button {
                             if let need = profile.pin, !need.isEmpty { pinProfile = profile; pin = "" }
@@ -116,12 +116,12 @@ struct WhoView: View {
                             Text(store.t("settings"))
                         }
                     }.accessibilityIdentifier("open-settings")
-                .padding(.trailing, 12)
+                .foregroundStyle(store.palette.text)
                 }
-                .padding(.horizontal)
+                .padding(.horizontal,24)
             }
             Text(store.t("appearance")).font(.headline)
-            LookSelector()
+            LookSelector().padding(.horizontal, 34)
             HStack {
                 TextField(store.t("name"), text: $newName)
                     .textFieldStyle(.roundedBorder)
@@ -136,6 +136,7 @@ struct WhoView: View {
                     newName = ""
                     newPin = ""
                 }
+                .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityIdentifier("add-profile")
             }
             .padding(.horizontal)

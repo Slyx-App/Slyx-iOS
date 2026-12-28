@@ -21,8 +21,10 @@ import kotlinx.serialization.json.buildJsonObject
  * Мост для Swift: разбор остаётся в общем ядре, наружу уходит JSON без паролей в тексте ошибок.
  */
 object SlyxBridge {
+    fun readBatch(text: String): M3uPlaylist = M3uPlaylist.read(ByteArrayInput(text.encodeToByteArray()))
+
     fun parseM3u(text: String): String {
-        val playlist = M3uPlaylist.read(ByteArrayInput(text.encodeToByteArray()))
+        val playlist = readBatch(text)
         return encode(playlist.channels, playlist.movies, playlist.series, playlist.header.epgUrls)
     }
 

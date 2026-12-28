@@ -34,6 +34,9 @@ final class SlyxUITests: XCTestCase {
         let add = app.buttons["add-source"]
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         add.tap()
+        XCTAssertTrue(app.buttons["choose-m3u"].waitForExistence(timeout: 10))
+        attach(app, name: "source-types")
+        app.buttons["choose-m3u"].tap()
         XCTAssertTrue(app.textFields["source-url"].waitForExistence(timeout: 5))
         attach(app, name: "source-editor")
         app.buttons["Stalker"].tap()
@@ -56,6 +59,7 @@ final class SlyxUITests: XCTestCase {
         app.buttons["home-settings"].tap()
         app.buttons["settings-sources"].tap()
         app.buttons["add-source"].tap()
+        app.buttons["choose-m3u"].tap()
         let name = app.textFields["source-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         name.tap()

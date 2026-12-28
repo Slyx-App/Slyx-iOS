@@ -9,16 +9,17 @@ struct CanvasBackground: View {
     var body: some View {
         ZStack {
             store.palette.bg
-            RadialGradient(colors: [.purple.opacity(0.44), .clear], center: .topTrailing, startRadius: 10, endRadius: 470)
-            RadialGradient(colors: [.cyan.opacity(0.22), .clear], center: .bottomLeading, startRadius: 0, endRadius: 320)
-            RadialGradient(colors: [.pink.opacity(0.16), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 300)
+            RadialGradient(colors: [Color(red: 0.32, green: 0.20, blue: 0.76).opacity(0.61), .clear], center: .topTrailing, startRadius: 10, endRadius: 470)
+            RadialGradient(colors: [.cyan.opacity(0.33), .clear], center: .bottomLeading, startRadius: 0, endRadius: 320)
+            RadialGradient(colors: [.pink.opacity(0.22), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 300)
         }.ignoresSafeArea()
     }
 }
 
 extension View {
     func glass(_ radius: CGFloat = 18) -> some View {
-        background(.thinMaterial, in: RoundedRectangle(cornerRadius: radius))
+        background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: radius))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius))
             .overlay(RoundedRectangle(cornerRadius: radius).stroke(.white.opacity(0.20)))
             .shadow(color: .black.opacity(0.16), radius: 5, y: 3)
     }
@@ -27,9 +28,12 @@ extension View {
 struct Brand: View {
     var body: some View {
         HStack(spacing: 10) {
-            Image("slyx-icon-192.png").resizable().frame(width: 76,height: 76)
+            if let path = Bundle.main.path(forResource: "slyx-icon-192", ofType: "png"),
+               let image = UIImage(contentsOfFile: path) {
+                Image(uiImage: image).resizable().frame(width: 84,height: 84).clipShape(RoundedRectangle(cornerRadius: 22))
+            }
             VStack(spacing: 0) {
-                Text("SlyX").font(.system(size: 45,weight: .heavy,design: .rounded)).italic()
+                Text("SlyX").font(.system(size: 48,weight: .heavy,design: .rounded)).italic().tracking(2)
                 Text("PLAYER").font(.caption.bold()).tracking(7)
             }
         }.accessibilityElement(children: .ignore).accessibilityLabel("SlyX Player")
@@ -148,5 +152,46 @@ struct OnAirPreview: View {
                 }.padding(12)
             }.frame(height: 190).foregroundStyle(.white).clipShape(RoundedRectangle(cornerRadius: 18))
         }.accessibilityIdentifier("channel-preview")
+    }
+}
+
+struct PosterCard: View {
+    let label: String
+    let art: String
+
+    var body: some View {
+        let hue = Double(label.utf8.reduce(0) { ($0 * 31 + Int($1)) % 360 }) / 360
+        ZStack {
+            LinearGradient(colors: [Color(hue: hue,saturation: 0.6,brightness: 0.92), Color(hue: hue,saturation: 0.75,brightness: 0.25)], startPoint: .top, endPoint: .bottom)
+            Circle().fill(.white.opacity(0.26)).frame(width: 55,height: 55).offset(x: 37,y: -16)
+            if let url = URL(string: art), !art.isEmpty {
+                AsyncImage(url: url) { image in image.resizable().scaledToFit() } placeholder: { ProgressView() }
+            } else {
+                Text(String(label.prefix(2))).font(.title2.bold()).foregroundStyle(.white)
+            }
+        }.frame(width: 158,height: 95).clipShape(RoundedRectangle(cornerRadius: 15))
+    }
+}
+
+struct HomeHero: View {
+    @EnvironmentObject var store: AppStore
+    let channel: ChannelItem
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            LinearGradient(colors: [Color(red: 0.72,green: 0.29,blue: 0.35),store.palette.bg], startPoint: .top, endPoint: .bottom)
+            Circle().fill(.orange.opacity(0.32)).frame(width: 134,height: 134)
+                .frame(maxWidth: .infinity,maxHeight: .infinity,alignment: .topTrailing).padding(25)
+            if let url = URL(string: channel.logo), !channel.logo.isEmpty {
+                AsyncImage(url: url) { image in image.resizable().scaledToFit() } placeholder: { Color.clear }
+                    .frame(height: 130).frame(maxWidth: .infinity,maxHeight: .infinity,alignment: .topTrailing).padding()
+            }
+            VStack(alignment: .leading,spacing: 12) {
+                Text(channel.group).foregroundStyle(.mint).font(.caption.bold())
+                Text(channel.name).font(.largeTitle.bold()).lineLimit(2)
+                ProgrammeSummary(channel: channel)
+                Label(store.t("watchNow"),systemImage: "play.fill").font(.headline)
+                    .padding(.horizontal,24).padding(.vertical,13).background(spectrum,in: Capsule())
+            }.foregroundStyle(.white).padding(18)
+        }.frame(height: 340).clipShape(RoundedRectangle(cornerRadius: 22))
     }
 }

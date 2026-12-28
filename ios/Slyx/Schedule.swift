@@ -78,3 +78,46 @@ struct StationSchedule: View {
         }
     }
 }
+
+struct CoverageView: View {
+    @EnvironmentObject var store: AppStore
+    @State private var missing: [ChannelItem] = []
+    @State private var count = 0
+    @State private var total = 0
+    @State private var editing: SourceRecord?
+    @State private var query = ""
+
+    var body: some View {
+        List {
+            Text(store.t("events") + " · " + String(count))
+            Section(store.t("guideGaps") + " · " + String(missing.count) + "/" + String(total)) {
+                ForEach(missing.filter { query.isEmpty || $0.name.matchesQuery(query) }) { item in
+                    VStack(alignment: .leading) {
+                        NavigationLink(item.name) { StationSchedule(channel: item) }
+                        if let source = store.sourcesForCurrent().first(where: { item.id.hasPrefix($0.id + "|") }) {
+                            Button(store.t("guideSuggestions")) { editing = source }.buttonStyle(.borderless)
+                        }
+                    }
+                }
+            }
+        }
+        .searchable(text: $query)
+        .navigationTitle(store.t("guideCoverage"))
+        .sheet(item: $editing) { source in SourceEditor(source: source) { editing = nil } }
+        .task(id: store.loading) {
+            guard !store.loading else { return }
+            let channels = store.visibleChannels()
+            let index = store.guideIndex
+            let summary = await Task.detached {
+                let now = Date().timeIntervalSince1970
+                let gaps = channels.filter { ch in
+                    !(index[ch.id] ?? []).contains { $0.start <= now && now < $0.stop }
+                }
+                return (gaps, channels.reduce(0) { $0 + (index[$1.id]?.count ?? 0) })
+            }.value
+            missing = summary.0
+            count = summary.1
+            total = channels.count
+        }
+    }
+}

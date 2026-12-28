@@ -50,7 +50,7 @@ internal class M3uPlaylistBuilder {
 
     fun onEntry(entry: M3uEntry) {
         val classification = M3uClassifier.classify(entry)
-        val group = entry.group?.split(';')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        val group = entry.group?.substringBefore(';')?.trim()?.takeIf { it.isNotEmpty() }
         val categoryId = group?.let { category(it, classification.kind) }
         val headers = headersOf(entry)
         val logo = entry.attributes["tvg-logo"]?.takeIf { it.isNotBlank() } ?: entry.attributes["logo"]?.takeIf { it.isNotBlank() }
@@ -131,6 +131,9 @@ internal class M3uPlaylistBuilder {
     }
 
     private fun headersOf(entry: M3uEntry): StreamHeaders {
+        if (entry.httpHeaders.isEmpty() && entry.vlcOptions.isEmpty() && entry.kodiProps.isEmpty() &&
+            "user-agent" !in entry.attributes && "http-user-agent" !in entry.attributes &&
+            "referrer" !in entry.attributes && "http-referrer" !in entry.attributes) return StreamHeaders.NONE
         val all = LinkedHashMap<String, String>()
         entry.kodiProps["inputstream.adaptive.stream_headers"]?.let { all.putAll(M3uParser.parseHeaderList(it)) }
         all.putAll(entry.httpHeaders)
@@ -155,6 +158,8 @@ internal class M3uPlaylistBuilder {
         val typeText = (a["catchup"] ?: a["catchup-type"] ?: header.attributes["catchup"] ?: header.attributes["catchup-type"])
             ?.trim()?.lowercase()
         val source = (a["catchup-source"] ?: header.attributes["catchup-source"])?.takeIf { it.isNotBlank() }
+        if (typeText.isNullOrEmpty() && source == null && "catchup-days" !in a && "tvg-rec" !in a &&
+            "timeshift" !in a && "catchup-days" !in header.attributes) return null
         val days = sequenceOf(a["catchup-days"], a["tvg-rec"], a["timeshift"], header.attributes["catchup-days"])
             .mapNotNull { it?.trim()?.toDoubleOrNull()?.toInt() }
             .firstOrNull { it > 0 } ?: 0

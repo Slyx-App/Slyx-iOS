@@ -115,12 +115,33 @@ struct PlaylistStream {
     private mutating func flush() {
         guard !chunk.isEmpty else { return }
         defer { chunk = ""; count = 0 }
-        let part = autoreleasepool { PlaylistParser.decode(SlyxBridge.shared.parseM3u(text: header + "\n" + chunk)) }
-        guard let part else { return }
-        for item in part.channels where seen.insert(item.id).inserted { result.channels.append(item) }
-        for item in part.movies where seen.insert(item.id).inserted { result.movies.append(item) }
-        for (id, items) in part.episodes { result.episodes[id, default: []] += items }
-        result.epg = Array(Set(result.epg + part.epg))
+        autoreleasepool {
+            let batch = SlyxBridge.shared.readBatch(text: header + "\n" + chunk)
+            for ch in batch.channels where seen.insert(ch.id).inserted {
+                result.channels.append(ChannelItem(id: ch.id, name: ch.name, group: ch.group ?? "Эфир",
+                    url: ch.url ?? "", logo: ch.logo ?? "", tvgId: ch.tvgId ?? "", catchup: ch.catchup != nil,
+                    favorite: false, hidden: false, locked: ch.adult))
+            }
+            for movie in batch.movies where seen.insert(movie.id).inserted {
+                result.movies.append(MovieItem(id: movie.id, name: movie.name, group: movie.group ?? "Фильмы",
+                    url: movie.url ?? "", poster: movie.poster ?? "", plot: movie.plot ?? "",
+                    series: false, watched: false, position: 0))
+            }
+            for show in batch.series {
+                if seen.insert(show.id).inserted {
+                    result.movies.append(MovieItem(id: show.id, name: show.name, group: show.group ?? "Сериалы",
+                        url: "", poster: show.poster ?? "", plot: show.plot ?? "", series: true, watched: false, position: 0))
+                }
+                for season in show.seasons {
+                    for episode in season.episodes where seen.insert(show.id + "|" + episode.id).inserted {
+                        result.episodes[show.id, default: []].append(EpisodeItem(id: episode.id, seriesId: show.id,
+                            season: Int(season.number), number: Int(episode.number), title: episode.title ?? show.name,
+                            url: episode.url ?? ""))
+                    }
+                }
+            }
+            for address in batch.header.epgUrls where !result.epg.contains(address) { result.epg.append(address) }
+        }
     }
 
     mutating func finish() -> ParsedPlaylist { flush(); return result }
