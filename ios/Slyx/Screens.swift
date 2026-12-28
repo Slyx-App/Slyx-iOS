@@ -442,7 +442,6 @@ struct SourceEditor: View {
     }
 
     private func randomMac() -> String {
-        let bytes = (0..<3).map { _ in UInt8.random(in: 0...255) }
         PinHash.randomMac()
     }
 }

@@ -71,21 +71,23 @@ struct PlayerView: View {
                 Button(store.t("retry")) { start() }.accessibilityIdentifier("player-retry")
                     .frame(maxWidth: .infinity)
             }
-            HStack(spacing: 10) {
-                control("play.fill", "player-play") { player.rate == 0 ? player.play() : player.pause() }
-                control("backward.end.fill", "player-prev") { zap(-1) }
-                control("forward.end.fill", "player-next") { zap(1) }
-                control("list.bullet", "player-audio") { cycleAudio() }
-                control("heart", "player-fav") {
-                    if let channel = store.playing { store.toggleFavorite(channel) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    control("play.fill", "player-play") { if player.rate == 0 { player.play() } else { player.pause() } }
+                    control("backward.end.fill", "player-prev") { zap(-1) }
+                    control("forward.end.fill", "player-next") { zap(1) }
+                    control("list.bullet", "player-audio") { cycleAudio() }
+                    control("heart", "player-fav") {
+                        if let channel = store.playing { store.toggleFavorite(channel) }
+                    }
+                    control("captions.bubble", "player-subs") { cycleSubs() }
+                    control("aspectratio", "player-aspect") { aspect = aspect == "fit" ? "fill" : "fit" }
+                    control("lock", "player-lock") { locked = true }
+                    control("moon", "player-sleep") { armSleep() }
+                    AirPlayButton().frame(width: 42, height: 42).accessibilityIdentifier("player-airplay")
                 }
-                control("captions.bubble", "player-subs") { cycleSubs() }
-                control("aspectratio", "player-aspect") { aspect = aspect == "fit" ? "fill" : "fit" }
-                control("lock", "player-lock") { locked = true }
-                control("moon", "player-sleep") { armSleep() }
-                AirPlayButton().frame(width: 42, height: 42).accessibilityIdentifier("player-airplay")
+                .padding(.horizontal, 8)
             }
-            .padding(.horizontal, 8)
             .padding(.bottom, 16)
         }
         .foregroundStyle(.white)
