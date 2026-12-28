@@ -159,23 +159,30 @@ struct LiveView: View {
 
 struct GuideView: View {
     @EnvironmentObject var store: AppStore
+    @State private var dayOffset = 0
 
     var body: some View {
-        VStack(alignment: .leading) {
-            Text(store.t("guide")).font(.title.bold()).foregroundStyle(store.palette.text).padding()
+        VStack(alignment: .leading, spacing: 8) {
+            Text(store.t("guide")).font(.title.bold()).foregroundStyle(store.palette.text).padding(.horizontal)
+            timeline
             if store.programmes.isEmpty {
                 Text(store.t("empty")).foregroundStyle(store.palette.secondary).padding()
+                Spacer()
             } else {
-                List(store.programmes.prefix(200)) { p in
-                    VStack(alignment: .leading) {
-                        Text(p.title).foregroundStyle(store.palette.text)
-                        Text(time(p.start) + " – " + time(p.stop)).font(.caption).foregroundStyle(store.palette.secondary)
-                        if p.stop < Date().timeIntervalSince1970 {
-                            Button(store.t("archive")) {
-                                if let ch = store.channels.first(where: { $0.id == p.channelId }) {
-                                    store.playing = ch
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(rows, id: \.channel.id) { row in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(row.channel.name).font(.headline).foregroundStyle(store.palette.text)
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 6) {
+                                        ForEach(row.items) { programme in
+                                            programmeCell(programme, channel: row.channel)
+                                        }
+                                    }
                                 }
                             }
+                            .padding(.horizontal)
                         }
                     }
                 }
@@ -184,11 +191,65 @@ struct GuideView: View {
         .background(store.palette.bg)
     }
 
+    private var timeline: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                ForEach(0..<24, id: \.self) { hour in
+                    Text(String(format: "%02d:00", hour))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(store.palette.secondary)
+                        .frame(width: 64, alignment: .leading)
+                }
+            }
+            .padding(.horizontal)
+        }
+        .accessibilityIdentifier("guide-timeline")
+    }
+
+    private var rows: [(channel: ChannelItem, items: [ProgrammeItem])] {
+        let start = Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double(dayOffset) * 86400).timeIntervalSince1970
+        let end = start + 86400
+        return store.visibleChannels().prefix(40).compactMap { channel in
+            let items = store.programmes.filter { $0.channelId == channel.id && $0.stop > start && $0.start < end }
+            return items.isEmpty ? nil : (channel, items)
+        }
+    }
+
+    private func programmeCell(_ programme: ProgrammeItem, channel: ChannelItem) -> some View {
+        let past = programme.stop < Date().timeIntervalSince1970
+        return Button {
+            if past && channel.catchup {
+                store.catchupURL = catchupURL(channel.url, start: programme.start, stop: programme.stop)
+                store.catchupTitle = programme.title
+                store.playing = channel
+            } else {
+                store.playing = channel
+            }
+        } label: {
+            VStack(alignment: .leading) {
+                Text(programme.title).font(.caption).lineLimit(2)
+                Text(time(programme.start)).font(.caption2)
+                if past && channel.catchup { Text(store.t("archive")).font(.caption2) }
+            }
+            .padding(8)
+            .frame(width: 140, alignment: .leading)
+            .background(store.palette.card)
+            .foregroundStyle(store.palette.text)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .accessibilityIdentifier("guide-\(programme.id)")
+    }
+
     private func time(_ t: Double) -> String {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         return f.string(from: Date(timeIntervalSince1970: t))
     }
+}
+
+func catchupURL(_ base: String, start: Double, stop: Double) -> String {
+    let sep = base.contains("?") ? "&" : "?"
+    return "\(base)\(sep)utc=\(Int(start))&lutc=\(Int(stop))"
 }
 
 struct LibraryView: View {

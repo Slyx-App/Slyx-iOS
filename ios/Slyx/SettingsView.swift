@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var importing = false
     @State private var exportURL: URL?
+    @State private var shareExport = false
 
     var body: some View {
         NavigationStack {
@@ -65,17 +66,16 @@ struct SettingsView: View {
                         ))
                     }
                 }
-                Section(store.t("audio")) {
-                    Text("Эквалайзер и улучшатель считаются модулем audio. На iOS обработка идёт через AVAudioEngine, когда поток это позволяет.")
-                        .font(.footnote)
-                }
                 Section(store.t("local")) {
-                    Text(store.t("radio"))
-                    Text("Станции берутся только из вашего плейлиста.")
-                        .font(.footnote)
+                    NavigationLink(store.t("local")) { LocalFilesView() }
+                        .accessibilityIdentifier("settings-local")
                 }
                 Section(store.t("export")) {
                     Button(store.t("export")) { exportSources() }.accessibilityIdentifier("settings-export")
+                    if let exportURL {
+                        ShareLink(item: exportURL) { Text(store.t("export")) }
+                            .accessibilityIdentifier("settings-share")
+                    }
                     Button(store.t("import")) { importing = true }.accessibilityIdentifier("settings-import")
                 }
                 Section(store.t("log")) {

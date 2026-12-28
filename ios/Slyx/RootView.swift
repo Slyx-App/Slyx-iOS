@@ -9,7 +9,9 @@ struct RootView: View {
         Binding(
             get: {
                 if let channel = store.playing {
-                    return PlaybackItem(id: "live-" + channel.id, title: channel.name, url: channel.url, live: true)
+                    let url = store.catchupURL ?? channel.url
+                    let title = store.catchupTitle ?? channel.name
+                    return PlaybackItem(id: "live-" + channel.id + url, title: title, url: url, live: store.catchupURL == nil)
                 }
                 if let movie = store.playingMovie {
                     return PlaybackItem(id: "vod-" + movie.id, title: movie.name, url: movie.url, live: false)
@@ -20,6 +22,8 @@ struct RootView: View {
                 if item == nil {
                     store.playing = nil
                     store.playingMovie = nil
+                    store.catchupURL = nil
+                    store.catchupTitle = nil
                 }
             }
         )
@@ -140,6 +144,7 @@ struct PhoneShell: View {
                 case "movies": LibraryView(series: false)
                 case "series": LibraryView(series: true)
                 case "search": SearchView()
+                case "local": LocalFilesView()
                 default: HomeView()
                 }
             }
@@ -149,6 +154,7 @@ struct PhoneShell: View {
                 tabButton("live", "tv", store.t("live"))
                 tabButton("guide", "calendar", store.t("guide"))
                 tabButton("movies", "film", store.t("movies"))
+                tabButton("series", "play.rectangle", store.t("series"))
                 tabButton("search", "magnifyingglass", store.t("search"))
             }
             .padding(.vertical, 8)

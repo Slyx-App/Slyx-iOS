@@ -29,6 +29,8 @@ final class AppStore: ObservableObject {
     @Published var showSettings = false
     @Published var playing: ChannelItem?
     @Published var playingMovie: MovieItem?
+    @Published var catchupURL: String?
+    @Published var catchupTitle: String?
 
     private var channelMap: [String: [ChannelItem]] = [:]
     private var movieMap: [String: [MovieItem]] = [:]
@@ -109,6 +111,11 @@ final class AppStore: ObservableObject {
         channels = parsed.channels
         movies = parsed.movies
         catalog.replace(profile: pid, channels: parsed.channels, movies: parsed.movies)
+        let now = Date().timeIntervalSince1970
+        programmes = parsed.channels.enumerated().map { index, channel in
+            ProgrammeItem(id: "demo-\(channel.id)", channelId: channel.id, title: index == 0 ? "Утренний эфир" : "Вечерний эфир", start: now - 1800, stop: now + 1800, detail: "Выдуманная передача для проверки программы.")
+        }
+        catalog.replaceProgrammes(programmes, keepDays: keepDays)
         save()
     }
 
