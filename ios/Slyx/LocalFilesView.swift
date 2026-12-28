@@ -25,7 +25,7 @@ struct LocalFilesView: View {
                 }
             }
             Section(store.t("radio")) {
-                Text("Своих станций в приложении нет. Добавьте поток из своего плейлиста.")
+                Text(store.t("radioHint"))
                     .font(.footnote)
                 TextField(store.t("url"), text: $radioURL)
                     .textInputAutocapitalization(.never)
@@ -65,69 +65,30 @@ struct LocalFilesView: View {
 }
 
 struct EqualizerPanel: View {
-    @State private var bass: Float = 0
-    @State private var mid: Float = 0
-    @State private var treble: Float = 0
-    @State private var engineOn = false
-    private let engine = AVAudioEngine()
-    private let eq = AVAudioUnitEQ(numberOfBands: 3)
-    private let player = AVAudioPlayerNode()
-    @State private var wired = false
+    @EnvironmentObject var store: AppStore
+    @AppStorage("low") private var bass = 0.0
+    @AppStorage("mid") private var mid = 0.0
+    @AppStorage("high") private var treble = 0.0
+    @AppStorage("eq") private var active = false
+    @AppStorage("clarity") private var clarity = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Toggle(store.t("eq") + " · VLC", isOn: $active).accessibilityIdentifier("eq-toggle")
+            if active {
+                slider("low", $bass)
+                slider("mid", $mid)
+                slider("high", $treble)
+                Toggle(store.t("clarity"), isOn: $clarity).accessibilityIdentifier("eq-clarity")
+            }
+        }
+        .padding()
+    }
+
+    private func slider(_ key: String, _ value: Binding<Double>) -> some View {
         VStack(alignment: .leading) {
-            Text("Эквалайзер")
-            slider("Низкие", $bass)
-            slider("Средние", $mid)
-            slider("Высокие", $treble)
-            Button(engineOn ? "Выключить обработку" : "Включить обработку") { toggle() }
-                .accessibilityIdentifier("eq-toggle")
+            Text(store.t(key) + "  " + String(Int(value.wrappedValue)) + " dB")
+            Slider(value: value, in: -12...12, step: 1).accessibilityLabel(store.t(key))
         }
-        .onChange(of: bass, perform: { _ in apply() })
-        .onChange(of: mid, perform: { _ in apply() })
-        .onChange(of: treble, perform: { _ in apply() })
-    }
-
-    private func slider(_ title: String, _ value: Binding<Float>) -> some View {
-        HStack {
-            Text(title).frame(width: 80, alignment: .leading)
-            Slider(value: value, in: -12...12)
-        }
-    }
-
-    private func toggle() {
-        if engineOn {
-            engine.stop()
-            engineOn = false
-            return
-        }
-        if !wired {
-            engine.attach(player)
-            engine.attach(eq)
-            engine.connect(player, to: eq, format: nil)
-            engine.connect(eq, to: engine.mainMixerNode, format: nil)
-            wired = true
-        }
-        apply()
-        do {
-            try engine.start()
-            player.play()
-            engineOn = true
-        } catch {
-            engineOn = false
-        }
-    }
-
-    private func apply() {
-        guard eq.bands.count == 3 else { return }
-        eq.bands[0].frequency = 80
-        eq.bands[0].gain = bass
-        eq.bands[0].bypass = false
-        eq.bands[1].frequency = 1000
-        eq.bands[1].gain = mid
-        eq.bands[1].bypass = false
-        eq.bands[2].frequency = 8000
-        eq.bands[2].gain = treble
-        eq.bands[2].bypass = false
     }
 }

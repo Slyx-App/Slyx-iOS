@@ -13,13 +13,12 @@ struct HomeView: View {
                     Text(store.t("needSource")).foregroundStyle(store.palette.secondary).padding()
                     NavigationLink(store.t("sources")) { SourcesView() }
                         .accessibilityIdentifier("home-sources")
-                    Button("Демо") { Task { await store.loadDemo() } }
+                    Button(store.t("demo")) { Task { await store.loadDemo() } }
                         .accessibilityIdentifier("load-demo")
                 } else {
-                    if let first = store.channels.first {
+                    if let first = store.visibleChannels().first {
                         Button {
-                            store.remember(first)
-                            store.playing = first
+                            store.openChannel(first)
                         } label: {
                             ZStack(alignment: .bottomLeading) {
                                 LinearGradient(colors: [store.palette.accent.opacity(0.85), store.palette.bg], startPoint: .topTrailing, endPoint: .bottomLeading)
@@ -38,7 +37,7 @@ struct HomeView: View {
                     Text(store.t("continue")).font(.headline).foregroundStyle(store.palette.text)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
-                            ForEach(store.recent.compactMap { id in store.channels.first { $0.id == id } }) { ch in
+                            ForEach(store.recent.compactMap { id in store.visibleChannels().first { $0.id == id } }) { ch in
                                 channelChip(ch)
                             }
                         }
@@ -74,8 +73,7 @@ struct HomeView: View {
 
     private func channelChip(_ ch: ChannelItem) -> some View {
         Button(ch.name) {
-            store.remember(ch)
-            store.playing = ch
+            store.openChannel(ch)
         }
         .padding(10)
         .background(store.palette.card)
@@ -104,8 +102,8 @@ struct LiveView: View {
                 .padding(.horizontal)
                 .accessibilityIdentifier("live-search")
             Picker("sort", selection: $sort) {
-                Text("По умолчанию").tag("default")
-                Text("По имени").tag("name")
+                Text(store.t("standard")).tag("default")
+                Text(store.t("byName")).tag("name")
             }
             .pickerStyle(.segmented)
             .padding(.horizontal)
@@ -125,12 +123,7 @@ struct LiveView: View {
             List(filtered) { ch in
                 Button {
                     preview = ch
-                    if ch.locked || store.lockedGroups.contains(ch.group) {
-                        store.pendingLocked = ch
-                    } else {
-                        store.remember(ch)
-                        store.playing = ch
-                    }
+                    store.openChannel(ch)
                 } label: {
                     HStack {
                         Text(ch.name).foregroundStyle(store.palette.text)
@@ -170,96 +163,97 @@ struct LiveView: View {
 
 struct GuideView: View {
     @EnvironmentObject var store: AppStore
-    @State private var dayOffset = 0
+    @State private var anchor = Date()
+    @State private var query = ""
+    @State private var archive = false
+    private let hour: CGFloat = 172
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(store.t("guide")).font(.title.bold()).foregroundStyle(store.palette.text).padding(.horizontal)
-            timeline
-            if store.programmes.isEmpty {
-                Text(store.t("empty")).foregroundStyle(store.palette.secondary).padding()
+        let start = floor(anchor.timeIntervalSince1970 / 3600) * 3600
+        let now = Date().timeIntervalSince1970
+        let channels = store.visibleChannels().filter { (!archive || $0.catchup) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
+        VStack(spacing: 10) {
+            HStack {
+                Text(store.t("guide")).font(.title2.bold())
                 Spacer()
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(rows, id: \.channel.id) { row in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(row.channel.name).font(.headline).foregroundStyle(store.palette.text)
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 6) {
-                                        ForEach(row.items) { programme in
-                                            programmeCell(programme, channel: row.channel)
-                                        }
-                                    }
+                Button(store.t("archive")) {
+                    archive.toggle()
+                    anchor = Date().addingTimeInterval(archive ? -10800 : 0)
+                }.accessibilityIdentifier("guide-archive")
+            }
+            TextField(store.t("search"), text: $query).textFieldStyle(.roundedBorder)
+            HStack {
+                Button { anchor.addTimeInterval(-10800) } label: { Image(systemName: "chevron.left") }
+                    .accessibilityLabel(store.t("prev")).accessibilityIdentifier("guide-prev")
+                Spacer()
+                Button(anchor.formatted(date: .abbreviated, time: .shortened)) { anchor = Date(); archive = false }
+                    .accessibilityIdentifier("guide-now")
+                Spacer()
+                Button { anchor.addTimeInterval(10800) } label: { Image(systemName: "chevron.right") }
+                    .accessibilityLabel(store.t("next")).accessibilityIdentifier("guide-next")
+            }.buttonStyle(.bordered)
+            if channels.isEmpty { Text(store.t("empty")) }
+            ScrollView(.horizontal) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 0) {
+                        ForEach(0..<6, id: \.self) { i in
+                            Text(Date(timeIntervalSince1970: start + Double(i) * 3600), style: .time)
+                                .font(.caption.monospacedDigit()).frame(width: hour, alignment: .leading)
+                        }
+                    }.padding(.leading, 110)
+                    ScrollView {
+                        LazyVStack(spacing: 4) {
+                            ForEach(channels) { ch in
+                                HStack(spacing: 0) {
+                                    Button(ch.name) { store.openChannel(ch) }
+                                        .font(.caption.bold()).lineLimit(3).frame(width: 110, alignment: .leading)
+                                    timeline(ch, start, now)
                                 }
                             }
-                            .padding(.horizontal)
                         }
                     }
                 }
             }
         }
+        .padding(.horizontal, 12)
+        .foregroundStyle(store.palette.text)
         .background(store.palette.bg)
-    }
-
-    private var timeline: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack {
-                ForEach(0..<24, id: \.self) { hour in
-                    Text(String(format: "%02d:00", hour))
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(store.palette.secondary)
-                        .frame(width: 64, alignment: .leading)
-                }
-            }
-            .padding(.horizontal)
-        }
-        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("guide-timeline")
     }
 
-    private var rows: [(channel: ChannelItem, items: [ProgrammeItem])] {
-        let start = Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double(dayOffset) * 86400).timeIntervalSince1970
-        let end = start + 86400
-        return store.visibleChannels().compactMap { channel in
-            let items = store.programmes.filter { $0.channelId == channel.id && $0.stop > start && $0.start < end }
-            return items.isEmpty ? nil : (channel, items)
-        }
-    }
-
-    private func programmeCell(_ programme: ProgrammeItem, channel: ChannelItem) -> some View {
-        let past = programme.stop < Date().timeIntervalSince1970
-        return Button {
-            if past && channel.catchup {
-                store.catchupURL = catchupURL(channel.url, start: programme.start, stop: programme.stop)
-                store.catchupTitle = programme.title
-                store.playing = channel
-            } else {
-                store.playing = channel
+    private func timeline(_ ch: ChannelItem, _ start: Double, _ now: Double) -> some View {
+        let end = start + 21600
+        let list = (store.guideIndex[ch.id] ?? []).filter { $0.stop > start && $0.start < end && (!archive || $0.stop <= now) }
+        return ZStack(alignment: .leading) {
+            if list.isEmpty { Text(store.t("empty")).font(.caption).foregroundStyle(store.palette.secondary) }
+            ForEach(list) { item in
+                let left = max(start, item.start)
+                let width = CGFloat((min(end, item.stop) - left) / 3600) * hour
+                let past = item.stop <= now
+                Button { store.openChannel(ch, programme: past ? item : nil) } label: {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(item.title).font(.caption.bold()).lineLimit(2)
+                        Text(Date(timeIntervalSince1970: item.start), style: .time).font(.caption2)
+                    }
+                    .padding(5)
+                    .frame(width: max(1, width - 2), height: 66, alignment: .leading)
+                    .background(item.start <= now && !past ? store.palette.accent.opacity(0.55) : store.palette.card)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .disabled(item.start > now || (past && !ch.catchup))
+                .accessibilityIdentifier("guide-" + item.id)
+                .offset(x: CGFloat((left - start) / 3600) * hour)
             }
-        } label: {
-            VStack(alignment: .leading) {
-                Text(programme.title).font(.caption).lineLimit(2)
-                Text(time(programme.start)).font(.caption2)
-                if past && channel.catchup { Text(store.t("archive")).font(.caption2) }
+            if now >= start && now < end {
+                Rectangle().fill(store.palette.live).frame(width: 2, height: 68)
+                    .offset(x: CGFloat((now - start) / 3600) * hour).allowsHitTesting(false)
             }
-            .padding(8)
-            .frame(width: 140, alignment: .leading)
-            .background(store.palette.card)
-            .foregroundStyle(store.palette.text)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-        }
-        .accessibilityIdentifier("guide-\(programme.id)")
-    }
-
-    private func time(_ t: Double) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
-        return f.string(from: Date(timeIntervalSince1970: t))
+        }.frame(width: hour * 6, height: 68, alignment: .leading)
     }
 }
 
-func catchupURL(_ base: String, start: Double, stop: Double) -> String {
+func archiveURL(_ base: String, start: Double, stop: Double) -> String {
     let sep = base.contains("?") ? "&" : "?"
     return "\(base)\(sep)utc=\(Int(start))&lutc=\(Int(stop))"
 }
@@ -306,6 +300,12 @@ struct SeriesDetail: View {
     @EnvironmentObject var store: AppStore
     let item: MovieItem
     let series: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    private func launch(_ movie: MovieItem) {
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { store.playingMovie = movie }
+    }
 
     var body: some View {
         ScrollView {
@@ -313,7 +313,7 @@ struct SeriesDetail: View {
                 Text(item.name).font(.title.bold())
                 Text(item.plot.isEmpty ? item.group : item.plot)
                 if !series {
-                    Button(store.t("continue")) { store.playingMovie = item }
+                    Button(store.t("continue")) { launch(item) }
                         .accessibilityIdentifier("play-movie")
                 }
                 Button(store.t("watched")) { store.markWatched(item) }
@@ -323,15 +323,22 @@ struct SeriesDetail: View {
                     if list.isEmpty {
                         Text(store.t("empty")).foregroundStyle(.secondary)
                     }
-                    ForEach(list) { episode in
+                    ForEach(Set(list.map(\.season)).sorted(), id: \.self) { season in
+                        Text(store.t("season") + " " + String(season)).font(.headline)
+                        ForEach(list.filter { $0.season == season }) { episode in
                         Button("S\(episode.season)E\(episode.number) \(episode.title)") {
-                            store.playingMovie = MovieItem(id: episode.id, name: episode.title, group: item.group, url: episode.url, poster: item.poster, plot: item.plot, series: false, watched: false, position: 0)
+                            UserDefaults.standard.set(episode.id, forKey: store.episodeKey(item.id))
+                            launch(MovieItem(id: episode.id, name: episode.title, group: item.group, url: episode.url, poster: item.poster, plot: item.plot, series: false, watched: false, position: 0))
                         }
                         .accessibilityIdentifier("episode-\(episode.id)")
                     }
-                    if let next = list.first {
+                    }
+                    let last = UserDefaults.standard.string(forKey: store.episodeKey(item.id))
+                    let index = list.firstIndex { $0.id == last } ?? -1
+                    if let next = list.dropFirst(index + 1).first {
                         Button(store.t("next")) {
-                            store.playingMovie = MovieItem(id: next.id, name: next.title, group: item.group, url: next.url, poster: item.poster, plot: "", series: false, watched: false, position: 0)
+                            UserDefaults.standard.set(next.id, forKey: store.episodeKey(item.id))
+                            launch(MovieItem(id: next.id, name: next.title, group: item.group, url: next.url, poster: item.poster, plot: "", series: false, watched: false, position: 0))
                         }
                         .accessibilityIdentifier("next-episode")
                     }
@@ -355,10 +362,10 @@ struct SearchView: View {
                 .accessibilityIdentifier("global-search")
             List {
                 ForEach(store.visibleChannels().filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { ch in
-                    Button(ch.name) { store.playing = ch }
+                    Button(ch.name) { store.openChannel(ch) }
                 }
                 ForEach(store.movies.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { m in
-                    Button(m.name) { store.playingMovie = m }
+                    NavigationLink(m.name) { SeriesDetail(item: m, series: m.series) }
                 }
             }
         }
@@ -376,25 +383,26 @@ struct SourcesView: View {
             ForEach(store.sourcesForCurrent()) { source in
                 VStack(alignment: .leading) {
                     Text(source.name).font(.headline)
-                    Text(source.enabled ? store.t("enabled") : store.t("cancel")).font(.caption)
+                    Text(source.enabled ? store.t("enabled") : store.t("disabled")).font(.caption)
                     HStack {
                         Button(store.t("refresh")) { Task { message = await store.checkAndSave(source) } }
                             .accessibilityIdentifier("refresh-source")
-                        Button(store.t("add")) { editing = source }
+                        Button(store.t("edit")) { editing = source }
                             .accessibilityIdentifier("edit-source")
-                        Button(source.enabled ? store.t("enabled") : store.t("cancel")) { store.setEnabled(source, !source.enabled) }
+                        Button(source.enabled ? store.t("enabled") : store.t("disabled")) { store.setEnabled(source, !source.enabled) }
                             .accessibilityIdentifier("toggle-source")
                         Button(store.t("delete"), role: .destructive) { store.deleteSource(source) }
                             .accessibilityIdentifier("delete-source")
                     }
                 }
             }
+            .buttonStyle(.borderless)
             Button(store.t("add")) {
                 editing = SourceRecord(id: UUID().uuidString, profileId: store.currentProfile?.id ?? "guest", name: "", kind: "m3u", url: "", login: "", password: "", mac: "", serial: "", model: "MAG250", enabled: true, refreshOnLaunch: true, epgUrls: [])
             }
             .accessibilityIdentifier("add-source")
         }
-        .navigationTitle(store.t("sources"))
+        .navigationTitle(store.t("sources")).navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { source in
             SourceEditor(source: source) { editing = nil }
                 .environmentObject(store)
@@ -438,11 +446,13 @@ struct SourceEditor: View {
                 if source.kind == "m3u" {
                     Button(store.t("file")) { importing = true }.accessibilityIdentifier("source-file")
                 }
+                TextField("XMLTV", text: Binding(get: { source.epgUrls.joined(separator: ",") }, set: { source.epgUrls = $0.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) } })).textInputAutocapitalization(.never).accessibilityIdentifier("source-epg")
                 Toggle(store.t("enabled"), isOn: $source.enabled)
                 Toggle(store.t("refresh"), isOn: $source.refreshOnLaunch)
                 if let status { Text(status).foregroundStyle(.red) }
                 Button(store.t("check")) {
-                    Task { status = await store.checkAndSave(source) ?? "OK" }
+                    if source.kind == "stalker" && source.mac.isEmpty { source.mac = randomMac() }
+                    Task { status = await store.checkAndSave(source, checkOnly: true) ?? "OK" }
                 }
                 .accessibilityIdentifier("source-check")
                 Button(store.t("save")) {
@@ -454,7 +464,7 @@ struct SourceEditor: View {
                 }
                 .accessibilityIdentifier("source-save")
             }
-            .navigationTitle(store.t("sources"))
+            .navigationTitle(store.t("sources")).navigationBarTitleDisplayMode(.inline)
             .toolbar { Button(store.t("cancel"), action: onClose) }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
                 if case .success(let url) = result {
@@ -469,7 +479,7 @@ struct SourceEditor: View {
                         source.url = copy.path
                         source.name = source.name.isEmpty ? url.lastPathComponent : source.name
                     } else {
-                        status = "Не удалось прочитать выбранный файл."
+                        status = store.t("fileError")
                     }
                 }
             }

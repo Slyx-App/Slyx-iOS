@@ -5,6 +5,9 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("engine") private var engine = "auto"
+    @State private var currentPin = ""
+    @State private var newPin = ""
     @State private var importing = false
     @State private var exportURL: URL?
     @State private var shareExport = false
@@ -15,6 +18,14 @@ struct SettingsView: View {
                 Section(store.t("sources")) {
                     NavigationLink(store.t("sources")) { SourcesView() }
                         .accessibilityIdentifier("settings-sources")
+                }
+                Section(store.t("player")) {
+                    Picker(store.t("player"), selection: $engine) {
+                        Text(store.t("auto")).tag("auto")
+                        Text("AVPlayer").tag("av")
+                        Text("VLC").tag("vlc")
+                    }.accessibilityIdentifier("settings-engine")
+                    EqualizerPanel()
                 }
                 Section(store.t("language")) {
                     Picker(store.t("language"), selection: $store.language) {
@@ -27,17 +38,17 @@ struct SettingsView: View {
                 }
                 Section(store.t("theme")) {
                     Picker(store.t("theme"), selection: $store.theme) {
-                        Text("Неон").tag("neon")
-                        Text("Глобус").tag("globus")
-                        Text("Рубин").tag("ruby")
-                        Text("Фиолет").tag("violet")
-                        Text("Океан").tag("ocean")
-                        Text("Золото").tag("gold")
+                        Text(store.t("neon")).tag("neon")
+                        Text(store.t("globus")).tag("globus")
+                        Text(store.t("ruby")).tag("ruby")
+                        Text(store.t("violet")).tag("violet")
+                        Text(store.t("ocean")).tag("ocean")
+                        Text(store.t("gold")).tag("gold")
                     }
-                    Picker("Вид", selection: $store.appearance) {
-                        Text("Тёмная").tag("dark")
-                        Text("Светлая").tag("light")
-                        Text("Системная").tag("system")
+                    Picker(store.t("appearance"), selection: $store.appearance) {
+                        Text(store.t("dark")).tag("dark")
+                        Text(store.t("light")).tag("light")
+                        Text(store.t("system")).tag("system")
                     }
                     Picker(store.t("classic"), selection: $store.shell) {
                         Text(store.t("classic")).tag("classic")
@@ -52,12 +63,16 @@ struct SettingsView: View {
                     Toggle(store.t("wifi"), isOn: $store.wifiOnly).accessibilityIdentifier("settings-wifi")
                     Stepper("\(store.t("days")): \(store.keepDays)", value: $store.keepDays, in: 1...14)
                         .accessibilityIdentifier("settings-days")
-                    Stepper("Обновлять каждые \(store.refreshHours) ч", value: $store.refreshHours, in: 1...24)
+                    Stepper(store.t("hours") + " · " + String(store.refreshHours), value: $store.refreshHours, in: 1...24)
                         .accessibilityIdentifier("settings-refresh-hours")
                 }
                 Section(store.t("parental")) {
-                    SecureField(store.t("pin"), text: $store.parentalPin).accessibilityIdentifier("settings-pin")
-                    Button(store.t("save")) { store.setParentalPin(store.parentalPin) }
+                    if !store.parentalHash.isEmpty {
+                        SecureField(store.t("currentPin"), text: $currentPin).accessibilityIdentifier("settings-current-pin")
+                    }
+                    if store.parentalMatches(currentPin) {
+                    SecureField(store.t("pin"), text: $newPin).accessibilityIdentifier("settings-pin")
+                    Button(store.t("save")) { store.setParentalPin(newPin); currentPin = ""; newPin = "" }
                         .accessibilityIdentifier("settings-pin-save")
                     ForEach(Array(Set(store.channels.map(\.group))).sorted(), id: \.self) { group in
                         Toggle(group, isOn: Binding(
@@ -67,7 +82,7 @@ struct SettingsView: View {
                                 else if !store.hiddenGroups.contains(group) { store.hiddenGroups.append(group) }
                             }
                         ))
-                        Toggle("Блок: \(group)", isOn: Binding(
+                        Toggle(store.t("lock") + " · " + group, isOn: Binding(
                             get: { store.lockedGroups.contains(group) },
                             set: { on in
                                 if on && !store.lockedGroups.contains(group) { store.lockedGroups.append(group) }
@@ -76,11 +91,13 @@ struct SettingsView: View {
                         ))
                     }
                 }
+                }
                 Section(store.t("local")) {
                     NavigationLink(store.t("local")) { LocalFilesView() }
                         .accessibilityIdentifier("settings-local")
                 }
                 Section(store.t("export")) {
+                    Text(store.t("credentials")).font(.footnote)
                     Button(store.t("export")) { exportSources() }.accessibilityIdentifier("settings-export")
                     if let exportURL {
                         ShareLink(item: exportURL) { Text(store.t("export")) }
@@ -100,7 +117,9 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings-profiles")
                 }
             }
-            .navigationTitle(store.t("settings"))
+            .scrollContentBackground(.hidden)
+            .background(store.palette.bg)
+            .navigationTitle(store.t("settings")).navigationBarTitleDisplayMode(.inline)
             .onDisappear { store.persistSettings() }
             .toolbar { Button(store.t("cancel")) { dismiss() }.accessibilityIdentifier("settings-close") }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
@@ -114,7 +133,7 @@ struct SettingsView: View {
     private func exportSources() {
         guard let data = store.exportSources() else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("slyx-sources.json")
-        try? data.write(to: url)
+        guard (try? data.write(to: url, options: [.atomic, .completeFileProtection])) != nil else { return }
         exportURL = url
     }
 }

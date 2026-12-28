@@ -48,12 +48,13 @@ struct RootView: View {
         .sheet(isPresented: $store.showSettings) {
             SettingsView().environmentObject(store)
         }
+        .alert(store.t("error"), isPresented: Binding(get: { store.errorText != nil }, set: { if !$0 { store.errorText = nil } })) { Button("OK") { store.errorText = nil } } message: { Text(store.errorText ?? "") }
         .alert(store.t("pin"), isPresented: Binding(get: { store.pendingLocked != nil }, set: { if !$0 { store.pendingLocked = nil } })) {
             SecureField(store.t("pin"), text: $unlockPin)
             Button(store.t("check")) {
                 if let channel = store.pendingLocked, store.parentalMatches(unlockPin) {
-                    store.remember(channel)
-                    store.playing = channel
+                    store.openChannel(channel, programme: store.pendingProgramme, unlocked: true)
+                    store.pendingProgramme = nil
                 }
                 unlockPin = ""
                 store.pendingLocked = nil
@@ -82,10 +83,9 @@ struct WhoView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            Text("SlyX").font(.system(size: 42, weight: .bold)).foregroundStyle(store.palette.accent)
-            Text("PLAYER").font(.caption.weight(.semibold)).tracking(4).foregroundStyle(store.palette.secondary)
+            Image("slyx-icon-192.png").resizable().scaledToFit().frame(height: 106).accessibilityLabel("SlyX Player")
             Text(store.t("who")).font(.title.bold()).foregroundStyle(store.palette.text)
-            Text("Выберите профиль и начинайте смотреть").foregroundStyle(store.palette.secondary)
+            Text(store.t("welcome")).foregroundStyle(store.palette.secondary)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
                     ForEach(store.profiles) { profile in
@@ -125,18 +125,19 @@ struct WhoView: View {
                 Button(store.t("settings")) { store.showSettings = true }
                     .accessibilityIdentifier("open-settings")
                 Picker(store.t("theme"), selection: $store.theme) {
-                    Text("Неон").tag("neon")
-                    Text("Глобус").tag("globus")
-                    Text("Рубин").tag("ruby")
-                    Text("Фиолет").tag("violet")
-                    Text("Океан").tag("ocean")
-                    Text("Золото").tag("gold")
+                    Text(store.t("neon")).tag("neon")
+                    Text(store.t("globus")).tag("globus")
+                    Text(store.t("ruby")).tag("ruby")
+                    Text(store.t("violet")).tag("violet")
+                    Text(store.t("ocean")).tag("ocean")
+                    Text(store.t("gold")).tag("gold")
                 }
                 .accessibilityIdentifier("theme-picker")
             }
             Spacer()
         }
-        .padding(.top, 48)
+        .padding(.top, 34)
+        .background(RadialGradient(colors: [store.palette.accent.opacity(0.42), store.palette.bg], center: .topTrailing, startRadius: 10, endRadius: 520).ignoresSafeArea())
         .alert(store.t("pin"), isPresented: Binding(get: { pinProfile != nil }, set: { if !$0 { pinProfile = nil } })) {
             SecureField(store.t("pin"), text: $pin)
             Button(store.t("check")) {
@@ -168,15 +169,20 @@ struct PhoneShell: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
-                tabButton("home", "house", store.t("home"))
+                if store.mode != "lite" { tabButton("home", "house", store.t("home")) }
                 tabButton("live", "tv", store.t("live"))
                 tabButton("guide", "calendar", store.t("guide"))
+                if store.mode != "lite" {
                 tabButton("movies", "film", store.t("movies"))
                 tabButton("series", "play.rectangle", store.t("series"))
+                } else { Button { store.showSettings = true } label: { Image(systemName: "gear").frame(maxWidth: .infinity) }.accessibilityLabel(store.t("settings")) }
                 tabButton("search", "magnifyingglass", store.t("search"))
             }
+            .onAppear { if store.mode == "lite" { tab = "live" } }
+            .onChange(of: store.mode) { if $0 == "lite" { tab = "live" } }
             .padding(.vertical, 8)
-            .background(store.palette.card)
+            .background(store.palette.card, in: Capsule())
+            .padding(.horizontal, 8)
         }
         }
     }
@@ -227,6 +233,8 @@ struct PadShell: View {
 
     private func side(_ id: String, _ title: String) -> some View {
         Button(title) { section = id }
+            .hoverEffect(.highlight)
+            .keyboardShortcut(KeyEquivalent(Character(String((["home","live","guide","movies","series","search","sources"].firstIndex(of: id) ?? 0) + 1))), modifiers: .command)
             .accessibilityIdentifier("side-\(id)")
     }
 }

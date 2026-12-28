@@ -26,12 +26,21 @@ struct PlayerView: View {
     @State private var clock = ""
     @State private var ticking = true
 
+    @State private var tone = false
+    @State private var videoReady = false
+    @State private var resumed = false
+    @State private var sleepTask: Task<Void, Never>?
+    @State private var mediaKey = ""
+    @AppStorage("engine") private var engine = "auto"
+    @AppStorage("eq") private var equalized = false
+
     var body: some View {
+        GeometryReader { bounds in
         ZStack {
             Color.black.ignoresSafeArea()
             Group {
                 if useVlc {
-                    VlcSurface(url: url, box: vlc)
+                    VlcSurface(url: url, box: vlc).id(url)
                 } else {
                     PlayerLayerSurface(player: player, fill: aspect == "fill") { view in
                         layerView = view
@@ -41,8 +50,8 @@ struct PlayerView: View {
                     }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea()
+            .frame(width: bounds.size.width, height: bounds.size.height)
+            .clipped()
             .gesture(DragGesture().onEnded { value in
                 guard !locked, isLive else { return }
                 if value.translation.width < -40 { zap(1) }
@@ -58,14 +67,28 @@ struct PlayerView: View {
                 }
             }
         }
-        .safeAreaInset(edge: .top) {
-            if overlay && !locked { headerBar }
+        .frame(width: bounds.size.width, height: bounds.size.height)
+        .overlay(alignment: .top) { if overlay && !locked { headerBar } }
+        .overlay(alignment: .bottom) { if overlay && !locked { controlBar } }
         }
-        .safeAreaInset(edge: .bottom) {
-            if overlay && !locked { controlBar }
+        .background(Color.black.ignoresSafeArea())
+        .sheet(isPresented: $tone, onDismiss: {
+            if equalized && !useVlc { start() } else { vlc.applyTone() }
+        }) { EqualizerPanel().presentationDetents([.medium, .large]) }
+        .onAppear {
+            if let movie = store.playingMovie { mediaKey = store.positionKey(movie.id) }
+            ticking = true
+            start()
+            tick()
         }
-        .onAppear { start(); tick() }
-        .onDisappear { ticking = false; player.pause(); vlc.stop() }
+        .onDisappear {
+            saveTime()
+            ticking = false
+            sleepTask?.cancel()
+            player.pause()
+            vlc.stop()
+            clearRemote()
+        }
         .statusBarHidden(true)
     }
 
@@ -78,9 +101,10 @@ struct PlayerView: View {
             .accessibilityLabel(store.t("cancel"))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline).lineLimit(1)
-                Text(engineName).font(.caption).foregroundStyle(.white.opacity(0.7))
+                Text(engineName).accessibilityIdentifier(videoReady ? "video-ready-" + engineName : "video-waiting").font(.caption).foregroundStyle(.white.opacity(0.7))
             }
             Spacer()
+            Button { tone = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }.accessibilityLabel(store.t("eq")).accessibilityIdentifier("player-eq")
             if isLive {
                 Text("Live").font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 4)
                     .background(Color.red).clipShape(Capsule())
@@ -102,7 +126,7 @@ struct PlayerView: View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.caption).foregroundStyle(Color(red: 0.36, green: 0.83, blue: 0.65))
-                    Text(title).font(.title3.bold()).foregroundStyle(.white).lineLimit(1)
+                    Text(store.playing.flatMap { store.currentProgramme($0.id)?.title } ?? title).font(.title3.bold()).foregroundStyle(.white).lineLimit(1)
                     Text(clock).font(.caption2).foregroundStyle(.white.opacity(0.75))
                 }
                 Spacer()
@@ -132,9 +156,10 @@ struct PlayerView: View {
                 }
                 .padding(.horizontal, 4)
             }
+            .frame(height: 48)
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, 18)
+        .padding(.bottom, 6)
         .padding(.top, 10)
         .foregroundStyle(.white)
         .background(LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
@@ -147,6 +172,8 @@ struct PlayerView: View {
                 .background(Circle().fill(Color.white.opacity(0.14)))
         }
         .accessibilityIdentifier(id)
+        .accessibilityLabel(store.t(String(id.dropFirst(7))))
+        .hoverEffect(.highlight)
     }
 
     private var engineName: String {
@@ -155,10 +182,10 @@ struct PlayerView: View {
 
     private func start() {
         status = ""
-        guard let media = URL(string: url) else { status = "Нет ссылки на поток"; return }
+        guard let media = URL(string: url) else { status = store.t("noStream"); return }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
-        if needsSecondEngine(url) && VlcEngine.available {
+        if (engine == "vlc" || equalized || (engine == "auto" && needsSecondEngine(url))) && VlcEngine.available {
             useVlc = true
             player.pause()
             publishNowPlaying()
@@ -168,6 +195,10 @@ struct PlayerView: View {
         vlc.stop()
         let item = AVPlayerItem(url: media)
         player.replaceCurrentItem(with: item)
+        if !mediaKey.isEmpty {
+            let time = UserDefaults.standard.double(forKey: mediaKey)
+            if time > 0 { player.seek(to: CMTime(seconds: time, preferredTimescale: 600)) }
+        }
         player.play()
         publishNowPlaying()
         observe(item)
@@ -178,14 +209,27 @@ struct PlayerView: View {
         if player.rate == 0 { player.play() } else { player.pause() }
     }
 
+    private func saveTime() {
+        guard !mediaKey.isEmpty else { return }
+        let time = useVlc ? vlc.elapsed : player.currentTime().seconds
+        if time.isFinite && time > 0 {
+            UserDefaults.standard.set(progress >= 0.98 ? 0 : time, forKey: mediaKey)
+        }
+    }
+
     private func tick() {
+        videoReady = useVlc ? vlc.videoReady : (layerView?.playerLayer.isReadyForDisplay == true && player.currentTime().seconds > 0.2)
+        if useVlc && !resumed && vlc.elapsed > 0 && !mediaKey.isEmpty {
+            resumed = true
+            vlc.seek(UserDefaults.standard.double(forKey: mediaKey))
+        } else { saveTime() }
         let formatter = DateFormatter()
         formatter.dateFormat = "HH:mm"
         clock = formatter.string(from: Date())
-        if let item = player.currentItem, item.duration.seconds.isFinite, item.duration.seconds > 0 {
+        if !useVlc, let item = player.currentItem, item.duration.seconds.isFinite, item.duration.seconds > 0 {
             progress = min(1, max(0, player.currentTime().seconds / item.duration.seconds))
         } else if isLive {
-            progress = 0.7
+            if let ch = store.playing, let show = store.currentProgramme(ch.id) { progress = min(1, max(0, (Date().timeIntervalSince1970 - show.start) / max(1, show.stop - show.start))) }
         }
         Task {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -196,27 +240,27 @@ struct PlayerView: View {
     private func observe(_ item: AVPlayerItem) {
         Task {
             try? await Task.sleep(nanoseconds: 8_000_000_000)
-            if item.status == .failed || player.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+            guard ticking, !useVlc, player.currentItem === item else { return }
+            if item.status == .failed || (!videoReady && player.timeControlStatus == .waitingToPlayAtSpecifiedRate) {
                 if retries < 2 {
                     retries += 1
                     start()
-                } else if VlcEngine.available {
+                } else if engine == "auto" && VlcEngine.available {
                     useVlc = true
                     player.pause()
                     status = ""
                 } else {
-                    status = item.error?.localizedDescription ?? "Поток не открылся"
+                    status = store.t("failed")
                 }
             }
         }
     }
 
     private func zap(_ delta: Int) {
-        let list = store.visibleChannels()
-        guard let current = store.playing, let idx = list.firstIndex(of: current), !list.isEmpty else { return }
+        let list = store.visibleChannels().filter { !$0.locked && !store.lockedGroups.contains($0.group) }
+        guard let current = store.playing, let idx = list.firstIndex(where: { $0.id == current.id }), !list.isEmpty else { return }
         let next = list[(idx + delta + list.count) % list.count]
-        store.playing = next
-        store.remember(next)
+        store.openChannel(next)
     }
 
     private func cycleAudio() {
@@ -246,21 +290,32 @@ struct PlayerView: View {
 
     private func armSleep() {
         sleepMinutes = sleepMinutes == 0 ? 15 : 0
+        sleepTask?.cancel()
         guard sleepMinutes > 0 else { return }
-        Task {
+        sleepTask = Task {
             try? await Task.sleep(nanoseconds: UInt64(sleepMinutes) * 60 * 1_000_000_000)
-            player.pause()
+            guard !Task.isCancelled else { return }
+            if useVlc { vlc.pause() } else { player.pause() }
+            sleepMinutes = 0
         }
     }
 
+    private func clearRemote() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.removeTarget(nil)
+        center.pauseCommand.removeTarget(nil)
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
     private func publishNowPlaying() {
+        clearRemote()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: title,
             MPNowPlayingInfoPropertyIsLiveStream: isLive,
         ]
         let center = MPRemoteCommandCenter.shared()
-        center.playCommand.addTarget { _ in player.play(); return .success }
-        center.pauseCommand.addTarget { _ in player.pause(); return .success }
+        center.playCommand.addTarget { _ in useVlc ? vlc.play() : player.play(); return .success }
+        center.pauseCommand.addTarget { _ in useVlc ? vlc.pause() : player.pause(); return .success }
     }
 }
 

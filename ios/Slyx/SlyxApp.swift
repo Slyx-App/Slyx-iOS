@@ -43,6 +43,16 @@ struct SlyxApp: App {
                 .environmentObject(store)
                 .task {
                     LaunchMeter.markReady()
+                    #if DEBUG
+                    for ext in ["ts", "mkv"] where CommandLine.arguments.contains("-fixture-" + ext) {
+                        guard let file = Bundle.main.url(forResource: "sample." + ext, withExtension: "bin", subdirectory: "Fixtures") else { continue }
+                        let target = FileManager.default.temporaryDirectory.appendingPathComponent("sample." + ext)
+                        try? FileManager.default.removeItem(at: target)
+                        try? FileManager.default.copyItem(at: file, to: target)
+                        if let guest = store.profiles.first { store.select(guest) }
+                        store.playingMovie = MovieItem(id: "fixture-" + ext, name: "SlyX · " + ext, group: "", url: target.absoluteString, poster: "", plot: "", series: false, watched: false, position: 0)
+                    }
+                    #endif
                     if CommandLine.arguments.contains("-slyx-benchmark") {
                         await store.runBenchmark()
                     }
@@ -53,8 +63,9 @@ struct SlyxApp: App {
     }
 
     private static func resetStorage() {
+        if let domain = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: domain) }
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        for name in ["slyx-state.json", "slyx-catalog.sqlite", "slyx-catalog.sqlite-wal", "slyx-catalog.sqlite-shm"] {
+        for name in ["episodes.json", "slyx-state.json", "slyx-catalog.sqlite", "slyx-catalog.sqlite-wal", "slyx-catalog.sqlite-shm"] {
             try? FileManager.default.removeItem(at: dir.appendingPathComponent(name))
         }
     }

@@ -21,6 +21,35 @@ final class VlcBox {
     var player: VLCMediaPlayer?
     #endif
 
+    var elapsed: Double {
+        #if canImport(MobileVLCKit)
+        if let player { return Double(player.time.intValue) / 1000 }
+        #endif
+        return 0
+    }
+
+    var videoReady: Bool {
+        #if canImport(MobileVLCKit)
+        if let player { return player.isPlaying && player.videoSize.width > 0 && elapsed > 0.4 }
+        #endif
+        return false
+    }
+
+    func applyTone() {
+        #if canImport(MobileVLCKit)
+        guard let player else { return }
+        let d = UserDefaults.standard
+        SlyxTone(player, d.bool(forKey: "eq"), CGFloat(d.double(forKey: "low")), CGFloat(d.double(forKey: "mid")), CGFloat(d.double(forKey: "high")), d.bool(forKey: "clarity"))
+        #endif
+    }
+
+    func seek(_ seconds: Double) {
+        #if canImport(MobileVLCKit)
+        guard seconds > 0, seconds < 2147483 else { return }
+        player?.time = VLCTime(int: Int32(seconds * 1000))
+        #endif
+    }
+
     func play() {
         #if canImport(MobileVLCKit)
         player?.play()
@@ -89,6 +118,7 @@ struct VlcSurface: UIViewRepresentable {
         }
         player.play()
         box.player = player
+        box.applyTone()
         #endif
         return view
     }

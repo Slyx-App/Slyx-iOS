@@ -16,14 +16,21 @@ targets:
     platform: iOS
     sources:
       - Slyx
-    info:
-      path: Slyx/Info.plist
+      - path: Fixtures
+        type: folder
+        buildPhase: resources
     dependencies:
       - framework: Vendor/MobileVLCKit.xcframework
         embed: true
         codeSign: false
     settings:
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DEBUG"
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: Fixtures
       base:
+        SWIFT_OBJC_BRIDGING_HEADER: Slyx/AudioBridge.h
         INFOPLIST_FILE: Slyx/Info.plist
         GENERATE_INFOPLIST_FILE: NO
         FRAMEWORK_SEARCH_PATHS: $(inherited)

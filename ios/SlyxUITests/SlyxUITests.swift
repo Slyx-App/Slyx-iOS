@@ -9,7 +9,9 @@ final class SlyxUITests: XCTestCase {
         app.launch()
         let guest = app.buttons["profile-guest"]
         XCTAssertTrue(guest.waitForExistence(timeout: 8))
+        attach(app, name: "welcome")
         guest.tap()
+        attach(app, name: "home")
         XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 5))
         app.buttons["tab-live"].tap()
         app.buttons["tab-guide"].tap()
@@ -73,6 +75,7 @@ final class SlyxUITests: XCTestCase {
         channel.tap()
         XCTAssertTrue(app.buttons["player-play"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.buttons["player-close"].exists)
+        XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
         attach(app, name: "playlist-path")
         app.buttons["player-close"].tap()
     }
@@ -90,6 +93,7 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(channel.waitForExistence(timeout: 5))
         channel.tap()
         XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 8))
+        _ = app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 18)
         attach(app, name: "player")
         for id in ["player-play", "player-audio", "player-subs", "player-aspect", "player-sleep", "player-fav"] {
             XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 3), id)
@@ -112,14 +116,58 @@ final class SlyxUITests: XCTestCase {
         app.buttons["tab-guide"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["guide-timeline"].waitForExistence(timeout: 5))
         attach(app, name: "guide")
+        app.buttons["guide-prev"].tap()
+        app.buttons["guide-next"].tap()
+        app.buttons["guide-archive"].tap()
+        app.buttons["guide-now"].tap()
         app.buttons["tab-search"].tap()
         XCTAssertTrue(app.textFields["global-search"].waitForExistence(timeout: 5))
         app.buttons["tab-series"].tap()
         app.buttons["tab-movies"].tap()
     }
 
+    func testVLCTransportStream() { verifyVideo("ts") }
+    func testVLCMatroska() { verifyVideo("mkv") }
+
+    private func verifyVideo(_ ext: String) {
+        let app = XCUIApplication()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        app.launchArguments = ["-slyx-reset", "-fixture-" + ext]
+        app.launch()
+        let started = app.staticTexts["video-ready-VLC"].waitForExistence(timeout: 30)
+        attach(app, name: "vlc-" + ext)
+        XCTAssertTrue(started, "VLC video output and clock " + ext)
+        XCTAssertTrue(app.buttons["player-play"].isHittable)
+        if app.buttons["player-eq"].exists {
+            app.buttons["player-eq"].tap()
+            XCTAssertTrue(app.switches["eq-toggle"].waitForExistence(timeout: 5))
+            attach(app, name: "equalizer-" + ext)
+        }
+    }
+
+    func testPadSidebar() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset"]
+        app.launch()
+        app.buttons["profile-guest"].tap()
+        XCTAssertFalse(app.buttons["tab-home"].exists)
+        let live = app.buttons["side-live"]
+        XCTAssertTrue(live.waitForExistence(timeout: 10))
+        if live.exists {
+            live.tap()
+            attach(app, name: "ipad-live")
+            app.buttons["side-guide"].tap()
+            attach(app, name: "ipad-guide")
+            app.buttons["side-sources"].tap()
+            attach(app, name: "ipad-sources")
+        }
+    }
+
     private func attach(_ app: XCUIApplication, name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
