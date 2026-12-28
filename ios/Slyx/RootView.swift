@@ -58,6 +58,7 @@ struct WhoView: View {
     @State private var pinProfile: Profile?
     @State private var pin = ""
     @State private var newName = ""
+    @State private var newPin = ""
 
     var body: some View {
         VStack(spacing: 24) {
@@ -85,11 +86,15 @@ struct WhoView: View {
                 TextField(store.t("name"), text: $newName)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("new-profile-name")
+                SecureField(store.t("pin"), text: $newPin)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("new-profile-pin")
                 Button(store.t("add")) {
                     let name = newName.trimmingCharacters(in: .whitespaces)
                     guard !name.isEmpty else { return }
-                    store.addProfile(name: name, pin: nil)
+                    store.addProfile(name: name, pin: newPin)
                     newName = ""
+                    newPin = ""
                 }
                 .accessibilityIdentifier("add-profile")
             }
@@ -113,7 +118,7 @@ struct WhoView: View {
         .alert(store.t("pin"), isPresented: Binding(get: { pinProfile != nil }, set: { if !$0 { pinProfile = nil } })) {
             SecureField(store.t("pin"), text: $pin)
             Button(store.t("check")) {
-                if pinProfile?.pin == pin, let p = pinProfile { store.select(p) }
+                if let p = pinProfile, store.pinMatches(p, pin) { store.select(p) }
                 pinProfile = nil
             }
             Button(store.t("cancel"), role: .cancel) { pinProfile = nil }

@@ -32,9 +32,10 @@ enum PlaylistParser {
                 continue
             }
             if line.isEmpty || line.hasPrefix("#") { continue }
-            let movie = pendingGroup.localizedCaseInsensitiveContains("фильм") || pendingGroup.localizedCaseInsensitiveContains("movie") || line.contains("/movie/")
+            let series = pendingGroup.localizedCaseInsensitiveContains("сериал") || pendingGroup.localizedCaseInsensitiveContains("series") || line.contains("/series/")
+            let movie = series || pendingGroup.localizedCaseInsensitiveContains("фильм") || pendingGroup.localizedCaseInsensitiveContains("movie") || line.contains("/movie/")
             if movie {
-                movies.append(MovieItem(id: stable(line), name: pendingName, group: pendingGroup.isEmpty ? "Фильмы" : pendingGroup, url: line, poster: pendingLogo, plot: "", series: false, watched: false, position: 0))
+                movies.append(MovieItem(id: stable(line), name: pendingName, group: pendingGroup.isEmpty ? (series ? "Сериалы" : "Фильмы") : pendingGroup, url: line, poster: pendingLogo, plot: "", series: series, watched: false, position: 0))
             } else {
                 channels.append(ChannelItem(id: stable(line), name: pendingName.isEmpty ? line : pendingName, group: pendingGroup.isEmpty ? "Эфир" : pendingGroup, url: line, logo: pendingLogo, tvgId: pendingId, catchup: catchup, favorite: false, hidden: false, locked: false))
             }

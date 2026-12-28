@@ -61,9 +61,9 @@ struct ProgrammeItem: Codable, Identifiable, Hashable {
 struct AppSnapshot: Codable {
     var profiles: [Profile]
     var sources: [SourceRecord]
-    var channels: [String: [ChannelItem]]
-    var movies: [String: [MovieItem]]
-    var programmes: [ProgrammeItem]
+    var channels: [String: [ChannelItem]]?
+    var movies: [String: [MovieItem]]?
+    var programmes: [ProgrammeItem]?
     var recent: [String: [String]]
     var language: String
     var theme: String
@@ -74,4 +74,6 @@ struct AppSnapshot: Codable {
     var keepDays: Int
     var parentalPin: String
     var hiddenGroups: [String]
+    var refreshHours: Int?
+    var parentalHash: String?
 }

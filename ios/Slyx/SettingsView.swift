@@ -53,6 +53,8 @@ struct SettingsView: View {
                 }
                 Section(store.t("parental")) {
                     SecureField(store.t("pin"), text: $store.parentalPin).accessibilityIdentifier("settings-pin")
+                    Button(store.t("save")) { store.setParentalPin(store.parentalPin) }
+                        .accessibilityIdentifier("settings-pin-save")
                     ForEach(Array(Set(store.channels.map(\.group))).sorted(), id: \.self) { group in
                         Toggle(group, isOn: Binding(
                             get: { !store.hiddenGroups.contains(group) },
@@ -89,6 +91,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle(store.t("settings"))
+            .onDisappear { store.persistSettings() }
             .toolbar { Button(store.t("cancel")) { dismiss() } }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 if case .success(let url) = result, let data = try? Data(contentsOf: url) {

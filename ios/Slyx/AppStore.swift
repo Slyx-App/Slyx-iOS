@@ -1,5 +1,6 @@
 // Copyright (C) 2026 YAi. All rights reserved.
 import Foundation
+import Network
 import SwiftUI
 
 @MainActor
@@ -19,7 +20,9 @@ final class AppStore: ObservableObject {
     @Published var wifiOnly = false
     @Published var keepDays = 3
     @Published var parentalPin = ""
+    @Published var parentalHash = ""
     @Published var hiddenGroups: [String] = []
+    @Published var refreshHours = 6
     @Published var errorText: String?
     @Published var loading = false
     @Published var log: [String] = []
@@ -30,9 +33,11 @@ final class AppStore: ObservableObject {
     private var channelMap: [String: [ChannelItem]] = [:]
     private var movieMap: [String: [MovieItem]] = [:]
     private var recentMap: [String: [String]] = [:]
+    private let catalog = CatalogStore()
 
     init() {
         load()
+        startRefreshLoop()
         if profiles.isEmpty {
             profiles = [
                 Profile(id: "guest", name: L10n.t("guest", language), pin: nil, guest: true),
@@ -43,6 +48,18 @@ final class AppStore: ObservableObject {
     }
 
     func t(_ key: String) -> String { L10n.t(key, language) }
+
+    func persistSettings() { save() }
+
+    private func startRefreshLoop() {
+        Task { [weak self] in
+            while let self {
+                let hours = max(self.refreshHours, 1)
+                try? await Task.sleep(nanoseconds: UInt64(hours) * 3600 * 1_000_000_000)
+                await self.refreshEnabled()
+            }
+        }
+    }
 
     var palette: Palette {
         let dark = appearance != "light"
@@ -60,9 +77,25 @@ final class AppStore: ObservableObject {
     }
 
     func addProfile(name: String, pin: String?) {
-        let p = Profile(id: UUID().uuidString, name: name, pin: pin?.isEmpty == true ? nil : pin, guest: false)
+        let stored = (pin?.isEmpty == false) ? PinHash.make(pin!) : nil
+        let p = Profile(id: UUID().uuidString, name: name, pin: stored, guest: false)
         profiles.append(p)
         save()
+    }
+
+    func pinMatches(_ profile: Profile, _ pin: String) -> Bool {
+        PinHash.matches(pin, stored: profile.pin)
+    }
+
+    func setParentalPin(_ pin: String) {
+        parentalPin = ""
+        parentalHash = pin.isEmpty ? "" : PinHash.make(pin)
+        save()
+    }
+
+    func parentalMatches(_ pin: String) -> Bool {
+        if parentalHash.isEmpty { return parentalPin.isEmpty || parentalPin == pin }
+        return PinHash.matches(pin, stored: parentalHash)
     }
 
     func loadDemo() async {
@@ -75,6 +108,7 @@ final class AppStore: ObservableObject {
         movieMap[pid] = parsed.movies
         channels = parsed.channels
         movies = parsed.movies
+        catalog.replace(profile: pid, channels: parsed.channels, movies: parsed.movies)
         save()
     }
 
@@ -101,18 +135,31 @@ final class AppStore: ObservableObject {
             if loaded.channels.isEmpty && loaded.movies.isEmpty {
                 return "Источник ответил, но каналов и фильмов нет."
             }
-            if let idx = sources.firstIndex(where: { $0.id == source.id }) {
-                sources[idx] = source
-            } else {
-                sources.append(source)
+            var saved = source
+            if saved.kind == "stalker" && saved.mac.isEmpty {
+                saved.mac = PinHash.randomMac()
             }
-            channelMap[source.profileId] = loaded.channels
-            movieMap[source.profileId] = loaded.movies
-            if currentProfile?.id == source.profileId {
-                channels = loaded.channels
+            if let idx = sources.firstIndex(where: { $0.id == saved.id }) {
+                sources[idx] = saved
+            } else {
+                sources.append(saved)
+            }
+            let kept = mergeFlags(profile: saved.profileId, channels: loaded.channels)
+            channelMap[saved.profileId] = kept
+            movieMap[saved.profileId] = loaded.movies
+            if currentProfile?.id == saved.profileId {
+                channels = kept
                 movies = loaded.movies
             }
             programmes = loaded.programmes
+            let profileId = saved.profileId
+            let moviesToStore = loaded.movies
+            let programmesToStore = loaded.programmes
+            let days = keepDays
+            await Task.detached { [catalog] in
+                catalog.replace(profile: profileId, channels: kept, movies: moviesToStore)
+                catalog.replaceProgrammes(programmesToStore, keepDays: days)
+            }.value
             save()
             return nil
         } catch {
@@ -123,9 +170,40 @@ final class AppStore: ObservableObject {
     }
 
     func refreshEnabled() async {
+        if wifiOnly && !onWiFi() {
+            note("Обновление отложено: включено «только по Wi-Fi».")
+            return
+        }
         for source in sourcesForCurrent() where source.enabled {
             _ = await checkAndSave(source)
         }
+    }
+
+    private func mergeFlags(profile: String, channels incoming: [ChannelItem]) -> [ChannelItem] {
+        let previous = Dictionary((channelMap[profile] ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return incoming.map { item in
+            guard let old = previous[item.id] else { return item }
+            var copy = item
+            copy.favorite = old.favorite
+            copy.hidden = old.hidden
+            copy.locked = old.locked
+            return copy
+        }
+    }
+
+    private func onWiFi() -> Bool {
+        let monitor = NWPathMonitor()
+        let queue = DispatchQueue(label: "app.slyx.path")
+        let lock = DispatchSemaphore(value: 0)
+        var wifi = false
+        monitor.pathUpdateHandler = { path in
+            wifi = path.status == .satisfied && (path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet))
+            lock.signal()
+        }
+        monitor.start(queue: queue)
+        _ = lock.wait(timeout: .now() + 1)
+        monitor.cancel()
+        return wifi
     }
 
     func deleteSource(_ source: SourceRecord) {
@@ -142,7 +220,20 @@ final class AppStore: ObservableObject {
     func toggleFavorite(_ channel: ChannelItem) {
         guard let i = channels.firstIndex(where: { $0.id == channel.id }) else { return }
         channels[i].favorite.toggle()
-        if let pid = currentProfile?.id { channelMap[pid] = channels }
+        if let pid = currentProfile?.id {
+            channelMap[pid] = channels
+            catalog.replace(profile: pid, channels: channels, movies: movies)
+        }
+        save()
+    }
+
+    func markWatched(_ movie: MovieItem) {
+        guard let i = movies.firstIndex(where: { $0.id == movie.id }) else { return }
+        movies[i].watched = true
+        if let pid = currentProfile?.id {
+            movieMap[pid] = movies
+            catalog.replace(profile: pid, channels: channels, movies: movies)
+        }
         save()
     }
 
@@ -290,12 +381,12 @@ final class AppStore: ObservableObject {
     }
 
     private func note(_ message: String) {
-        log.insert(message, at: 0)
+        log.insert(LogRedactor.clean(message), at: 0)
         if log.count > 100 { log.removeLast() }
     }
 
     private func save() {
-        let snap = AppSnapshot(profiles: profiles, sources: sources, channels: channelMap, movies: movieMap, programmes: programmes, recent: recentMap, language: language, theme: theme, appearance: appearance, shell: shell, mode: mode, wifiOnly: wifiOnly, keepDays: keepDays, parentalPin: parentalPin, hiddenGroups: hiddenGroups)
+        let snap = AppSnapshot(profiles: profiles, sources: sources, channels: nil, movies: nil, programmes: nil, recent: recentMap, language: language, theme: theme, appearance: appearance, shell: shell, mode: mode, wifiOnly: wifiOnly, keepDays: keepDays, parentalPin: "", hiddenGroups: hiddenGroups, refreshHours: refreshHours, parentalHash: parentalHash)
         if let data = try? JSONEncoder().encode(snap) {
             try? data.write(to: fileURL(), options: .atomic)
         }
@@ -305,10 +396,24 @@ final class AppStore: ObservableObject {
         guard let data = try? Data(contentsOf: fileURL()), let snap = try? JSONDecoder().decode(AppSnapshot.self, from: data) else { return }
         profiles = snap.profiles
         sources = snap.sources
-        channelMap = snap.channels
-        movieMap = snap.movies
-        programmes = snap.programmes
         recentMap = snap.recent
+        let storedProfiles = catalog.profilesWithCatalog()
+        if storedProfiles.isEmpty, let legacyChannels = snap.channels, let legacyMovies = snap.movies {
+            channelMap = legacyChannels
+            movieMap = legacyMovies
+            for id in Set(legacyChannels.keys).union(legacyMovies.keys) {
+                catalog.replace(profile: id, channels: legacyChannels[id] ?? [], movies: legacyMovies[id] ?? [])
+            }
+            if let legacyProgrammes = snap.programmes {
+                catalog.replaceProgrammes(legacyProgrammes, keepDays: snap.keepDays)
+            }
+        } else {
+            for id in storedProfiles {
+                channelMap[id] = catalog.channels(profile: id)
+                movieMap[id] = catalog.movies(profile: id)
+            }
+        }
+        programmes = catalog.programmes()
         language = snap.language
         theme = snap.theme
         appearance = snap.appearance
@@ -317,7 +422,13 @@ final class AppStore: ObservableObject {
         wifiOnly = snap.wifiOnly
         keepDays = snap.keepDays
         parentalPin = snap.parentalPin
+        parentalHash = snap.parentalHash ?? ""
+        refreshHours = snap.refreshHours ?? 6
         hiddenGroups = snap.hiddenGroups
+        if !parentalPin.isEmpty && parentalHash.isEmpty {
+            parentalHash = PinHash.make(parentalPin)
+            parentalPin = ""
+        }
     }
 
     private func fileURL() -> URL {

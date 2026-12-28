@@ -228,9 +228,7 @@ struct LibraryView: View {
                 Text(item.plot.isEmpty ? item.group : item.plot)
                 Button(store.t("continue")) { store.playingMovie = item }
                     .accessibilityIdentifier("play-movie")
-                Button(store.t("watched")) {
-                    if let i = store.movies.firstIndex(where: { $0.id == item.id }) { store.movies[i].watched = true }
-                }
+                Button(store.t("watched")) { store.markWatched(item) }
                 if series {
                     Button(store.t("next")) { store.playingMovie = item }
                 }
@@ -376,6 +374,6 @@ struct SourceEditor: View {
 
     private func randomMac() -> String {
         let bytes = (0..<3).map { _ in UInt8.random(in: 0...255) }
-        return String(format: "00:1A:79:%02X:%02X:%02X", bytes[0], bytes[1], bytes[2])
+        PinHash.randomMac()
     }
 }
