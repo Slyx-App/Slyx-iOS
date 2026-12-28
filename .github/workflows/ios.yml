@@ -8,8 +8,9 @@ on:
 
 jobs:
   ios:
-    # macos-latest дважды не выдал runner: «The job was not acquired by Runner of type hosted».
-    runs-on: macos-15
+    # macos-latest и macos-15 периодически не выдают runner:
+    # «The job was not acquired by Runner of type hosted even after multiple attempts».
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
