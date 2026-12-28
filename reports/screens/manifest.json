@@ -1,0 +1,62 @@
+[
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "ADA94F26-E407-45E5-A827-E69CB0F203DE.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "source-editor_0_BD452A5E-0638-4763-AF59-A5F8043C6A20.png",
+        "timestamp" : 1798436699.573
+      }
+    ],
+    "testIdentifier" : "SlyxUITests/testAddPlaylistPathShowsEditor()",
+    "testIdentifierURL" : "test://com.apple.xcode/Slyx/SlyxUITests/SlyxUITests/testAddPlaylistPathShowsEditor"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "0494DA33-94FB-4B94-85A4-BED293AE1144.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "player_0_B5341D7D-C829-4D05-9FDB-5C3140B8B41B.png",
+        "timestamp" : 1798436870.902
+      }
+    ],
+    "testIdentifier" : "SlyxUITests/testDemoPlaylistOpensChannel()",
+    "testIdentifierURL" : "test://com.apple.xcode/Slyx/SlyxUITests/SlyxUITests/testDemoPlaylistOpensChannel"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "2AE50D52-99B4-48D7-AB9A-B667DCF3FD7B.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "settings_0_7493AA03-A323-4971-99A8-C70009A1D83C.png",
+        "timestamp" : 1798437001.532
+      }
+    ],
+    "testIdentifier" : "SlyxUITests/testGuestOpensHomeAndSettings()",
+    "testIdentifierURL" : "test://com.apple.xcode/Slyx/SlyxUITests/SlyxUITests/testGuestOpensHomeAndSettings"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "2821B575-8CA7-47D8-9BEF-E9CF4A426D2D.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "guide_0_5530320B-EA89-4CD2-8302-4F181E03C837.png",
+        "timestamp" : 1798437036.019
+      }
+    ],
+    "testIdentifier" : "SlyxUITests/testGuideAndSearchAfterDemo()",
+    "testIdentifierURL" : "test://com.apple.xcode/Slyx/SlyxUITests/SlyxUITests/testGuideAndSearchAfterDemo"
+  }
+]

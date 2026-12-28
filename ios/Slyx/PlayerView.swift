@@ -30,7 +30,10 @@ struct PlayerView: View {
                     if value.translation.width > 40 { zap(-1) }
                 })
                 .onTapGesture { if !locked { overlay.toggle() } }
-            if overlay && !locked { overlayBody }
+            if overlay && !locked {
+                overlayBody
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }
             if locked {
                 VStack {
                     Spacer()
