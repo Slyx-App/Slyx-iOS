@@ -66,11 +66,22 @@ jobs:
       - name: UI-тесты и снимки
         run: |
           set -o pipefail
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PHONE_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -only-testing:SlyxUITests -resultBundlePath TestResults.xcresult
+          run_tests() {
+            rm -rf TestResults.xcresult
+            xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PHONE_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -only-testing:SlyxUITests -resultBundlePath TestResults.xcresult
+          }
+          if ! run_tests; then
+            echo "Повтор UI-тестов после сбоя запуска accessibility"
+            xcrun simctl shutdown all || true
+            xcrun simctl boot "${PHONE_SIM}" || true
+            sleep 10
+            run_tests
+          fi
           mkdir -p reports/screens
           xcrun xcresulttool export attachments --path TestResults.xcresult --output-path reports/screens
 
       - name: Замер большого плейлиста
+        if: always()
         run: |
           xcrun simctl boot "${PHONE_SIM}" || true
           APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'Slyx.app' -path '*Debug-iphonesimulator*' | head -n 1)
@@ -84,6 +95,7 @@ jobs:
           cat reports/benchmark.txt
 
       - name: Неподписанный ipa
+        if: always()
         run: |
           xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
           APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'Slyx.app' -path '*Release-iphoneos*' | head -n 1)
