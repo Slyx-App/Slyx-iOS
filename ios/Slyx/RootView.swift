@@ -5,6 +5,26 @@ struct RootView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    private var playback: Binding<PlaybackItem?> {
+        Binding(
+            get: {
+                if let channel = store.playing {
+                    return PlaybackItem(id: "live-" + channel.id, title: channel.name, url: channel.url, live: true)
+                }
+                if let movie = store.playingMovie {
+                    return PlaybackItem(id: "vod-" + movie.id, title: movie.name, url: movie.url, live: false)
+                }
+                return nil
+            },
+            set: { item in
+                if item == nil {
+                    store.playing = nil
+                    store.playingMovie = nil
+                }
+            }
+        )
+    }
+
     var body: some View {
         Group {
             if store.currentProfile == nil {
@@ -16,18 +36,21 @@ struct RootView: View {
             }
         }
         .background(store.palette.bg.ignoresSafeArea())
-        .fullScreenCover(item: $store.playing) { channel in
-            PlayerView(title: channel.name, url: channel.url, isLive: true)
-                .environmentObject(store)
-        }
-        .fullScreenCover(item: $store.playingMovie) { movie in
-            PlayerView(title: movie.name, url: movie.url, isLive: false)
+        .fullScreenCover(item: playback) { item in
+            PlayerView(title: item.title, url: item.url, isLive: item.live)
                 .environmentObject(store)
         }
         .sheet(isPresented: $store.showSettings) {
             SettingsView().environmentObject(store)
         }
     }
+}
+
+struct PlaybackItem: Identifiable {
+    var id: String
+    var title: String
+    var url: String
+    var live: Bool
 }
 
 struct WhoView: View {

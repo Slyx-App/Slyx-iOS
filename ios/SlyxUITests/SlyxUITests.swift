@@ -40,7 +40,7 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(demo.waitForExistence(timeout: 5))
         demo.tap()
         app.buttons["tab-live"].tap()
-        let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-'")).firstMatch
+        let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-' AND identifier != 'live-settings'")).firstMatch
         XCTAssertTrue(channel.waitForExistence(timeout: 5))
         channel.tap()
         XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 8))

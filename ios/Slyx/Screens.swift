@@ -89,7 +89,7 @@ struct LiveView: View {
             HStack {
                 Text(store.t("live")).font(.title.bold()).foregroundStyle(store.palette.text)
                 Spacer()
-                Button(store.t("sources")) { store.showSettings = true }.accessibilityIdentifier("live-settings")
+                Button(store.t("sources")) { store.showSettings = true }.accessibilityIdentifier("open-live-settings")
             }
             .padding(.horizontal)
             TextField(store.t("search"), text: $query)

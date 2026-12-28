@@ -11,9 +11,9 @@
 | 0.3 PROGRESS.md | готово | Эта таблица. |
 | 1.1 Ядро в commonMain | готово | `./gradlew jvmTest` зелёный. Сеть — Ktor, даты — kotlinx-datetime, gzip/хеши/кодировки — свой код и expect/actual. OkHttp остался только в тестах (MockWebServer). |
 | 1.2 Цели iosArm64 / iosSimulatorArm64 | не проверено | Цели объявлены, модуль `shared` собирает статический `SlyxCore`. На этой Linux-машине Apple-цели не компилируются; `:shared:compileKotlinJvm` и `jvmTest` зелёные. Сборка фреймворка — в ios.yml. |
-| 1.3 Проект ios/ | не проверено | SwiftUI, обоснование в reports/ui-choice.md. На Linux Xcode нет, сборка приложения не запускалась. |
-| 1.2 Цели iosArm64 / iosSimulatorArm64 | в работе | На macos-15-intel `jvmTest` прошёл. Линковка упала на `toSortedMap`, `@Volatile` без импорта, `StringBuilder.delete`, устаревший `append(CharArray)` и `SyncLock.ios.kt`. Исправления в коде, повторная сборка ещё не получена. |
-| 1.4 .github/workflows/ios.yml | в работе | Runner macos-15-intel. Прогон c1e8b5d упал на флаки-тесте `SoundFxTest.testPerformanceBenchmark10SecondsStereo` (порог 1000 мс). В тест добавлен один повтор. Фреймворк и приложение на этом коммите ещё не собирались. |
+| 1.3 Проект ios/ | не проверено | SwiftUI. На macos-15-intel собралось под симулятор iPhone и iPad. UI-тест плеера нажал `live-settings`, потому что идентификатор начинался с `live-`. Исправлено, повтор ещё не получен. |
+| 1.2 Цели iosArm64 / iosSimulatorArm64 | не проверено | Прогон 52202738359: `:shared:linkDebugFrameworkIosSimulatorArm64` прошёл на macos-15-intel. Отдельной проверки iosArm64 (устройство) ещё нет. |
+| 1.4 .github/workflows/ios.yml | в работе | Прогон https://github.com/Slyx-App/Slyx-iOS/actions/runs/52202738359 : тесты ядра, фреймворк, сборки iPhone и iPad зелёные. UI-тесты красные: `testDemoPlaylistOpensChannel` не нашёл `player-close`, затем SpringBoard не запустил приложение. Неподписанный ipa из-за этого не собрался. Артефакт slyx-ios загружен (около 82 МБ), состав ещё не разобран. |
 | 2.1 Экран «Кто смотрит?» | не начато | |
 | 2.2 Добавление плейлиста | не начато | |
 | 2.3 Проверка и управление источниками | не начато | |
