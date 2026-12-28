@@ -5,10 +5,25 @@
         "configurationName" : "Test Scheme Action",
         "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "95384807-905D-46A8-ADD1-2377E0F03125.png",
+        "exportedFileName" : "28AFE71E-8388-4B55-93AB-E48B599872E5.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "source-editor_0_E5CF21E1-EFA2-4220-80EE-CC5857AB5A58.png",
-        "timestamp" : 1798442593.342
+        "suggestedHumanReadableName" : "playlist-path_0_F78EACCE-C54D-41E8-BF77-79D17183E720.png",
+        "timestamp" : 1798455061.031
+      }
+    ],
+    "testIdentifier" : "SlyxUITests/testAddCheckSaveChannelsPlayback()",
+    "testIdentifierURL" : "test://com.apple.xcode/Slyx/SlyxUITests/SlyxUITests/testAddCheckSaveChannelsPlayback"
+  },
+  {
+    "attachments" : [
+      {
+        "configurationName" : "Test Scheme Action",
+        "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
+        "deviceName" : "iPhone 16 Pro",
+        "exportedFileName" : "532719BB-14A7-45C1-9C1C-1B77B21E3F43.png",
+        "isAssociatedWithFailure" : false,
+        "suggestedHumanReadableName" : "source-editor_0_3A825D31-1340-4C59-AC34-AEF4C7BCAFB3.png",
+        "timestamp" : 1798455147.458
       }
     ],
     "testIdentifier" : "SlyxUITests/testAddPlaylistPathShowsEditor()",
@@ -20,10 +35,10 @@
         "configurationName" : "Test Scheme Action",
         "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "A6B78A61-147A-4E34-B7B8-964E73C884A6.png",
+        "exportedFileName" : "F03F220F-E587-44C2-807C-14F9CFAFE08D.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "player_0_F8AA9E7B-BFDE-4AB5-B73E-F7C8B5ECBEC0.png",
-        "timestamp" : 1798442683.187
+        "suggestedHumanReadableName" : "player_0_F55DD9AD-35E9-40C8-B302-4FD176EC61E0.png",
+        "timestamp" : 1798455308.782
       }
     ],
     "testIdentifier" : "SlyxUITests/testDemoPlaylistOpensChannel()",
@@ -35,10 +50,10 @@
         "configurationName" : "Test Scheme Action",
         "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "339A4DC0-4732-4E2F-9FED-55D369A7DD52.png",
+        "exportedFileName" : "FEFC29B2-FD86-4FF6-A08D-1554B3A3BD8A.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "settings_0_B92421B5-764D-4941-885F-9FB6A75D9354.png",
-        "timestamp" : 1798442749.313
+        "suggestedHumanReadableName" : "settings_0_6B67A23D-1052-4347-8D59-1779F17B335E.png",
+        "timestamp" : 1798455409.393
       }
     ],
     "testIdentifier" : "SlyxUITests/testGuestOpensHomeAndSettings()",
@@ -50,10 +65,10 @@
         "configurationName" : "Test Scheme Action",
         "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
         "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "82CE210B-04CE-436A-993D-8169578D3589.png",
+        "exportedFileName" : "E2BFD3DD-7151-47C2-9517-4F3397EBAF36.png",
         "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "guide_0_D3D06F78-E056-49F5-9B44-D87BD060B1D2.png",
-        "timestamp" : 1798442771.692
+        "suggestedHumanReadableName" : "guide_0_7607F761-8FEC-4C6B-A5E2-8BF0A4E128B3.png",
+        "timestamp" : 1798455444.903
       }
     ],
     "testIdentifier" : "SlyxUITests/testGuideAndSearchAfterDemo()",
