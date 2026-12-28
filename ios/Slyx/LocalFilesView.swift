@@ -43,7 +43,7 @@ struct LocalFilesView: View {
                                 Spacer()
                                 Button { if !store.queue.contains(track.movie) { store.queue.append(track.movie) } } label: {
                                     Image(systemName: store.queue.contains(track.movie) ? "checkmark" : "text.badge.plus")
-                                }.disabled(store.queue.contains(track.movie)).accessibilityLabel(store.t("addQueue"))
+                                }.disabled(store.queue.contains(track.movie)).accessibilityLabel(store.t("addQueue")).accessibilityIdentifier("queue-add")
                             }.buttonStyle(.borderless)
                             .swipeActions { Button(store.t("delete"), role: .destructive) { pendingDelete = track } }
                         }
@@ -100,7 +100,7 @@ struct EqualizerPanel: View {
                 Toggle(store.t("clarity"), isOn: $clarity).accessibilityIdentifier("eq-clarity")
                 Toggle(store.t("compressor"), isOn: $compressor).accessibilityIdentifier("eq-compressor")
                 Picker(store.t("headphones"), selection: $profile) {
-                    ForEach(["neutralTone", "inEar", "overEar", "dialogue", "customTone"], id: \.self) { key in
+                    ForEach(["neutralTone", "inEar", "overEar", "dialogue", "toneCinema", "toneNight", "toneBass", "customTone"], id: \.self) { key in
                         Text(store.t(key)).tag(key)
                     }
                 }
@@ -110,7 +110,7 @@ struct EqualizerPanel: View {
                     case "neutralTone": bass = 0; mid = 0; treble = 0
                     case "inEar": bass = -2; mid = 1; treble = 2
                     case "overEar": bass = 2; mid = 1; treble = -1
-                    case "dialogue": bass = -3; mid = 4; treble = 1
+                    case "dialogue", "toneCinema", "toneNight", "toneBass": bass = 0; mid = 0; treble = 0
                     default: break
                     }
                 }
@@ -118,6 +118,13 @@ struct EqualizerPanel: View {
                 slider("low", $bass)
                 slider("mid", $mid)
                 slider("high", $treble)
+                DisclosureGroup(store.t("graphicEQ")) {
+                    ForEach(0..<10,id: \.self) { i in ToneBand(index: i) }
+                    Button(store.t("toneReset")) {
+                        for i in 0..<10 { UserDefaults.standard.removeObject(forKey: "toneBand" + String(i)) }
+                        profile = "neutralTone"; bass = 0; mid = 0; treble = 0; clarity = false
+                    }.accessibilityIdentifier("eq-reset")
+                }.accessibilityIdentifier("eq-bands")
             }
         }
         .padding()
@@ -127,6 +134,25 @@ struct EqualizerPanel: View {
         VStack(alignment: .leading) {
             Text(store.t(key) + "  " + String(Int(value.wrappedValue)) + " dB")
             Slider(value: value, in: -12...12, step: 1, onEditingChanged: { active in if active { profile = "customTone" } }).accessibilityLabel(store.t(key))
+        }
+    }
+}
+
+private struct ToneBand: View {
+    let index: Int
+    @AppStorage private var gain: Double
+
+    init(index: Int) {
+        self.index = index
+        _gain = AppStorage(wrappedValue: 0.0, "toneBand" + String(index))
+    }
+
+    var body: some View {
+        let frequency = [60,170,310,600,1000,3000,6000,12000,14000,16000][index]
+        HStack {
+            Text(String(frequency) + " Hz").font(.caption.monospacedDigit()).frame(width: 67)
+            Slider(value: $gain,in: -12...12,step: 1).accessibilityLabel(String(frequency) + " Hz")
+            Text(String(Int(gain)) + " dB").font(.caption.monospacedDigit()).frame(width: 44)
         }
     }
 }

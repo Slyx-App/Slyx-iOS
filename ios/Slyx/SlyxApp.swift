@@ -31,9 +31,9 @@ struct SlyxApp: App {
 
     init() {
         _ = LaunchMeter.started
-        if CommandLine.arguments.contains("-slyx-reset") {
-            Self.resetStorage()
-        }
+        #if DEBUG
+        if CommandLine.arguments.contains("-slyx-reset") { Self.resetStorage() }
+        #endif
         _store = StateObject(wrappedValue: AppStore())
     }
 
@@ -42,8 +42,17 @@ struct SlyxApp: App {
             RootView()
                 .environmentObject(store)
                 .task {
-                    LaunchMeter.markReady()
                     #if DEBUG
+                    LaunchMeter.markReady()
+                    if let locale = ProcessInfo.processInfo.environment["SLYX_TEST_LOCALE"], ["en","de","uk","ru"].contains(locale) { store.language = locale }
+                    if CommandLine.arguments.contains("-fixture-library"),
+                       let video = Bundle.main.url(forResource: "sample.mkv", withExtension: "bin", subdirectory: "Fixtures"),
+                       let dir = try? DeviceMedia.folder() {
+                        let target = dir.appendingPathComponent("SlyX Test.mkv")
+                        if !FileManager.default.fileExists(atPath: target.path) {
+                            try? FileManager.default.copyItem(at: video, to: target)
+                        }
+                    }
                     for ext in ["ts", "mkv"] where CommandLine.arguments.contains("-fixture-" + ext) {
                         guard let file = Bundle.main.url(forResource: "sample." + ext, withExtension: "bin", subdirectory: "Fixtures") else { continue }
                         let target = FileManager.default.temporaryDirectory.appendingPathComponent("sample." + ext)
@@ -52,10 +61,10 @@ struct SlyxApp: App {
                         if let guest = store.profiles.first { store.select(guest) }
                         store.playingMovie = MovieItem(id: "fixture-" + ext, name: "SlyX · " + ext, group: "", url: target.absoluteString, poster: "", plot: "", series: false, watched: false, position: 0)
                     }
-                    #endif
                     if CommandLine.arguments.contains("-slyx-benchmark") {
                         await store.runBenchmark()
                     }
+                    #endif
                 }
                 .environment(\.locale, Locale(identifier: store.language))
                 .preferredColorScheme(store.appearance == "light" ? .light : store.appearance == "dark" ? .dark : nil)

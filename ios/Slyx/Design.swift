@@ -186,12 +186,20 @@ struct HomeHero: View {
                     .frame(height: 130).frame(maxWidth: .infinity,maxHeight: .infinity,alignment: .topTrailing).padding()
             }
             VStack(alignment: .leading,spacing: 12) {
-                Text(channel.group).foregroundStyle(.mint).font(.caption.bold())
+                Text(store.groupName(channel.group)).foregroundStyle(.mint).font(.caption.bold())
                 Text(channel.name).font(.largeTitle.bold()).lineLimit(2)
                 ProgrammeSummary(channel: channel)
                 Label(store.t("watchNow"),systemImage: "play.fill").font(.headline)
                     .padding(.horizontal,24).padding(.vertical,13).background(spectrum,in: Capsule())
             }.foregroundStyle(.white).padding(18)
         }.frame(height: 340).clipShape(RoundedRectangle(cornerRadius: 22))
+    }
+}
+
+struct GlassChip: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            .padding(.horizontal,12).frame(minHeight: 40).glass(21)
+            .opacity(configuration.isPressed ? 0.6 : 1)
     }
 }

@@ -54,7 +54,7 @@ struct ChannelCollection: View {
             LazyVStack(alignment: .leading) {
                 if items.isEmpty { Text(store.t("empty")).padding() }
                 ForEach(groups.keys.sorted(), id: \.self) { name in
-                    if !name.isEmpty { Text(name).font(.headline) }
+                    if !name.isEmpty { Text(store.groupName(name)).font(.headline) }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))]) {
                         ForEach(groups[name] ?? []) { ch in
                             Button { store.openChannel(ch) } label: {

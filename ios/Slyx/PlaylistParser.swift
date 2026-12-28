@@ -30,7 +30,7 @@ enum PlaylistParser {
             return ChannelItem(
                 id: id,
                 name: name,
-                group: (row["group"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Эфир",
+                group: (row["group"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "slyx-default-live",
                 url: url,
                 logo: row["logo"] as? String ?? "",
                 tvgId: row["tvgId"] as? String ?? "",
@@ -40,7 +40,7 @@ enum PlaylistParser {
         }
         var movies = (root["movies"] as? [[String: Any]] ?? []).compactMap { row -> MovieItem? in
             guard let name = row["name"] as? String else { return nil }
-            let group = row["group"] as? String ?? "Фильмы"
+            let group = (row["group"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "slyx-default-movies"
             let series = false
             return MovieItem(
                 id: (row["id"] as? String) ?? stable(name + "|" + (row["url"] as? String ?? "")),
@@ -61,7 +61,7 @@ enum PlaylistParser {
             movies.append(MovieItem(
                 id: id,
                 name: name,
-                group: (row["group"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Сериалы",
+                group: (row["group"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "slyx-default-series",
                 url: "",
                 poster: row["poster"] as? String ?? "",
                 plot: row["plot"] as? String ?? "",
@@ -118,19 +118,19 @@ struct PlaylistStream {
         autoreleasepool {
             let batch = SlyxBridge.shared.readBatch(text: header + "\n" + chunk)
             for ch in batch.channels where seen.insert(ch.id).inserted {
-                result.channels.append(ChannelItem(id: ch.id, name: ch.name, group: ch.group ?? "Эфир",
+                result.channels.append(ChannelItem(id: ch.id, name: ch.name, group: ch.group ?? "slyx-default-live",
                     url: ch.url ?? "", logo: ch.logo ?? "", tvgId: ch.tvgId ?? "", catchup: ch.catchup != nil,
                     favorite: false, hidden: false, locked: ch.adult, archiveKind: ch.catchup?.type.name,
                     archiveTemplate: ch.catchup?.source, archiveDays: ch.catchup.map { Int($0.days) }))
             }
             for movie in batch.movies where seen.insert(movie.id).inserted {
-                result.movies.append(MovieItem(id: movie.id, name: movie.name, group: movie.group ?? "Фильмы",
+                result.movies.append(MovieItem(id: movie.id, name: movie.name, group: movie.group ?? "slyx-default-movies",
                     url: movie.url ?? "", poster: movie.poster ?? "", plot: movie.plot ?? "",
                     series: false, watched: false, position: 0))
             }
             for show in batch.series {
                 if seen.insert(show.id).inserted {
-                    result.movies.append(MovieItem(id: show.id, name: show.name, group: show.group ?? "Сериалы",
+                    result.movies.append(MovieItem(id: show.id, name: show.name, group: show.group ?? "slyx-default-series",
                         url: "", poster: show.poster ?? "", plot: show.plot ?? "", series: true, watched: false, position: 0))
                 }
                 for season in show.seasons {

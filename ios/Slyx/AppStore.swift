@@ -12,10 +12,14 @@ final class AppStore: ObservableObject {
         didSet { UserDefaults.standard.set(hiddenProfileIDs, forKey: "hiddenProfiles") }
     }
     @Published var profiles: [Profile] = []
-    @Published var currentProfile: Profile?
-    @Published var sources: [SourceRecord] = []
-    @Published var channels: [ChannelItem] = []
-    @Published var movies: [MovieItem] = []
+    @Published var currentProfile: Profile? {
+        didSet {
+            if oldValue?.id != currentProfile?.id { index = CatalogIndex(); updateIndex() }
+        }
+    }
+    @Published var sources: [SourceRecord] = [] { didSet { updateIndex() } }
+    @Published var channels: [ChannelItem] = [] { didSet { updateIndex() } }
+    @Published var movies: [MovieItem] = [] { didSet { updateIndex() } }
     @Published var programmes: [ProgrammeItem] = []
     @Published var recent: [String] = []
     @Published var language = "ru"
@@ -27,7 +31,7 @@ final class AppStore: ObservableObject {
     @Published var keepDays = 3
     @Published var parentalPin = ""
     @Published var parentalHash = ""
-    @Published var hiddenGroups: [String] = []
+    @Published var hiddenGroups: [String] = [] { didSet { updateIndex() } }
     @Published var refreshHours = 6
     @Published var errorText: String?
     @Published var loading = false
@@ -87,6 +91,17 @@ final class AppStore: ObservableObject {
     }
 
     func t(_ key: String) -> String { L10n.t(key, language) }
+
+    func profileLabel(_ profile: Profile) -> String {
+        if profile.guest { return t("guest") }
+        if profile.id == "home" && ["ru","en","de","uk"].contains(where: { L10n.t("home",$0) == profile.name }) { return t("home") }
+        return profile.name
+    }
+
+    func groupName(_ raw: String) -> String {
+        if raw.hasPrefix("slyx-default-") { return t(String(raw.dropFirst("slyx-default-".count))) }
+        return raw
+    }
 
     func persistSettings() { save() }
 
@@ -500,30 +515,39 @@ final class AppStore: ObservableObject {
         catalog.updateFlags(profile: pid, channel: channels[i])
     }
 
-    private func enabledFilter() -> (String) -> Bool {
-        let mine = sourcesForCurrent()
-        let active = Set(mine.filter(\.enabled).map(\.id))
-        let allowLegacy = !mine.contains { $0.id == "demo" } || active.contains("demo")
-        return { id in
-            guard let separator = id.firstIndex(of: "|") else { return allowLegacy }
-            return active.contains(String(id[..<separator]))
+    @Published private(set) var index = CatalogIndex()
+    private var indexing: Task<Void, Never>?
+
+    private func updateIndex() {
+        indexing?.cancel()
+        indexing = Task { [weak self] in
+            guard let self, !Task.isCancelled, let profile = self.currentProfile?.id else { return }
+            let channels = self.channels
+            let movies = self.movies
+            let sources = self.sourcesForCurrent()
+            let hidden = Set(self.hiddenGroups)
+            let next = await Task.detached(priority: .userInitiated) {
+                CatalogIndex.build(channels: channels, movies: movies, sources: sources, hidden: hidden)
+            }.value
+            guard !Task.isCancelled, self.currentProfile?.id == profile else { return }
+            self.index = next
         }
     }
 
-    func visibleMovies() -> [MovieItem] {
-        let enabled = enabledFilter()
-        return movies.filter { enabled($0.id) }
-    }
-
-    func visibleChannels() -> [ChannelItem] {
-        let enabled = enabledFilter()
-        let hidden = Set(hiddenGroups)
-        return channels.filter { !$0.hidden && !hidden.contains($0.group) && enabled($0.id) }
-    }
+    func visibleMovies() -> [MovieItem] { index.videos }
+    func visibleChannels() -> [ChannelItem] { index.channels }
 
     func exportSources() -> Data? {
         let mine = sourcesForCurrent().filter { $0.url != "demo" }.map { s -> [String: String] in
-            ["name": s.name, "kind": s.kind, "url": s.url, "login": s.login, "password": s.password, "mac": s.mac, "model": s.model, "serial": s.serial, "xmltv": s.epgUrls.joined(separator: ",")]
+            var fields = ["name": s.name, "kind": s.kind, "url": s.url, "login": s.login, "password": s.password, "mac": s.mac, "model": s.model, "serial": s.serial, "xmltv": s.epgUrls.joined(separator: ",")]
+            fields["deviceId"] = s.deviceId
+            fields["deviceId2"] = s.deviceId2
+            fields["timezone"] = s.timezone
+            fields["signature"] = s.signature
+            fields["liveFormat"] = s.liveFormat
+            fields["skipAdult"] = s.skipAdult == true ? "1" : "0"
+            fields["excludedGroups"] = s.excludedGroups?.joined(separator: "\n")
+            return fields
         }
         return try? JSONSerialization.data(withJSONObject: mine, options: [.prettyPrinted])
     }
@@ -533,7 +557,14 @@ final class AppStore: ObservableObject {
         guard let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: String]], let pid = currentProfile?.id else { return t("fileError") }
         for item in arr {
             guard let address = item["url"], let scheme = URL(string: address)?.scheme?.lowercased(), ["https","http"].contains(scheme) else { continue }
-            let s = SourceRecord(id: UUID().uuidString, profileId: pid, name: item["name"] ?? t("sources"), kind: item["kind"] ?? "m3u", url: item["url"] ?? "", login: item["login"] ?? "", password: item["password"] ?? "", mac: item["mac"] ?? "", serial: item["serial"] ?? "", model: item["model"] ?? "MAG250", enabled: true, refreshOnLaunch: true, epgUrls: (item["xmltv"] ?? "").split(separator: ",").map(String.init))
+            var s = SourceRecord(id: UUID().uuidString, profileId: pid, name: item["name"] ?? t("sources"), kind: item["kind"] ?? "m3u", url: item["url"] ?? "", login: item["login"] ?? "", password: item["password"] ?? "", mac: item["mac"] ?? "", serial: item["serial"] ?? "", model: item["model"] ?? "MAG250", enabled: true, refreshOnLaunch: true, epgUrls: (item["xmltv"] ?? "").split(separator: ",").map(String.init))
+            s.deviceId = item["deviceId"]
+            s.deviceId2 = item["deviceId2"]
+            s.signature = item["signature"]
+            s.timezone = item["timezone"]
+            s.liveFormat = item["liveFormat"]
+            s.skipAdult = item["skipAdult"] == "1"
+            s.excludedGroups = item["excludedGroups"]?.split(separator: "\n").map(String.init)
             guard ["m3u","xtream","stalker"].contains(s.kind), sourceIssue(s) == nil else { continue }
             sources.append(s)
             added += 1
@@ -565,7 +596,10 @@ final class AppStore: ObservableObject {
     }
 
     private func core(_ source: SourceRecord, action: String, key: String = "", command: String = "", programme: ProgrammeItem? = nil) async throws -> String {
-        let config = String(decoding: try JSONEncoder().encode(source), as: UTF8.self)
+        var local = source
+        if local.timezone?.isEmpty != false { local.timezone = TimeZone.current.identifier }
+        if local.portalLanguage?.isEmpty != false { local.portalLanguage = language }
+        let config = String(decoding: try JSONEncoder().encode(local), as: UTF8.self)
         let result = try await SlyxBridge.shared.provider(config: config, action: action, key: key,
             command: command, start: Int64(programme?.start ?? 0),
             duration: Int64(programme.map { $0.stop - $0.start } ?? 0),
@@ -766,7 +800,7 @@ final class AppStore: ObservableObject {
             parsed.guide[i].stop += offsetSeconds
         }
         var seen = Set<String>()
-        parsed.guide = parsed.guide.filter { seen.insert($0.id).inserted }
+        parsed.guide = parsed.guide.filter { seen.insert($0.channelId + "|" + String($0.start)).inserted }
         return parsed
     }
 
@@ -789,15 +823,24 @@ final class AppStore: ObservableObject {
 
     nonisolated private func parseXmltv(_ xml: String, channels: [ChannelItem]) -> [ProgrammeItem] {
         var out: [ProgrammeItem] = []
-        var lookup = [String: String]()
-        for ch in channels { lookup[ch.name] = ch.id; if !ch.tvgId.isEmpty { lookup[ch.tvgId] = ch.id } }
+        var lookup = [String: Set<String>]()
+        for ch in channels {
+            lookup[ch.name.lowercased(), default: []].insert(ch.id)
+            if !ch.tvgId.isEmpty { lookup[ch.tvgId.lowercased(), default: []].insert(ch.id) }
+            if let raw = ch.id.split(separator: "|").last {
+                lookup[String(raw).lowercased(), default: []].insert(ch.id)
+            }
+        }
         let json = SlyxBridge.shared.xmlGuide(text: xml)
         guard let items = try? JSONDecoder().decode([ProgrammeItem].self, from: Data(json.utf8)) else { return [] }
-        for var item in items {
-            guard let mapped = lookup[item.channelId], item.stop > item.start else { continue }
-            item.channelId = mapped
-            item.id = mapped + "-" + item.id
-            out.append(item)
+        for event in items {
+            guard let targets = lookup[event.channelId.lowercased()], event.stop > event.start else { continue }
+            for channel in targets {
+                var item = event
+                item.channelId = channel
+                item.id = channel + "-" + event.id
+                out.append(item)
+            }
         }
         return out
     }

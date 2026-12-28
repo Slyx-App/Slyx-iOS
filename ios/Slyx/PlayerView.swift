@@ -42,6 +42,10 @@ struct PlayerView: View {
     @State private var resumed = false
     @State private var sleepTask: Task<Void, Never>?
     @State private var mediaKey = ""
+    @AppStorage("reconnectCount") private var reconnectCount = 2
+    @AppStorage("preferredAudio") private var preferredAudio = "auto"
+    @AppStorage("preferredSubs") private var preferredSubs = "auto"
+    @State private var trackPreferencesSet = false
     @AppStorage("engine") private var engine = "auto"
     @AppStorage("eq") private var equalized = false
 
@@ -149,7 +153,7 @@ struct PlayerView: View {
     private var controlBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !status.isEmpty {
-                Text(status).foregroundStyle(.white)
+                Text(status).foregroundStyle(.white).accessibilityAddTraits(.isStaticText)
                 Button(store.t("retry")) { retries = 0; start() }.accessibilityIdentifier("player-retry")
             }
             HStack(alignment: .bottom) {
@@ -243,6 +247,7 @@ struct PlayerView: View {
         started = Date()
         firstFrame = nil
         videoReady = false
+        trackPreferencesSet = false
         manuallyPaused = false
         wasRunning = false
         resumed = false
@@ -293,9 +298,14 @@ struct PlayerView: View {
         if videoReady && firstFrame == nil { firstFrame = Int(Date().timeIntervalSince(started) * 1000) }
         if useVlc && !resumed && vlc.elapsed > 0 && !mediaKey.isEmpty {
             resumed = true
-            vlc.seek(UserDefaults.standard.double(forKey: mediaKey))
+            let saved = UserDefaults.standard.double(forKey: mediaKey)
+            if saved > 0 { vlc.seek(saved) }
         } else if !useVlc || resumed { saveTime() }
         let playingNow = useVlc ? vlc.running : player.timeControlStatus == .playing
+        if playingNow && !trackPreferencesSet {
+            trackPreferencesSet = true
+            applyPreferences()
+        }
         if playingNow { wasRunning = true; stallSeconds = 0 }
         if !isLive && !dragging {
             let time = useVlc ? vlc.elapsed : player.currentTime().seconds
@@ -308,19 +318,19 @@ struct PlayerView: View {
         }
         if useVlc && wasRunning && vlc.ended && !isLive, let item = store.playingMovie, item.url == url {
             wasRunning = false
+            manuallyPaused = true
             store.nextInQueue(after: item.id)
         }
-        if !manuallyPaused && !playingNow && status.isEmpty && (isLive || !wasRunning) {
+        let stalledVideo = !isLive && wasRunning && (useVlc ? !vlc.ended : player.timeControlStatus == .waitingToPlayAtSpecifiedRate)
+        if !manuallyPaused && !playingNow && status.isEmpty && (isLive || !wasRunning || stalledVideo) {
             stallSeconds += 1
             if stallSeconds >= 15 {
-                if retries < 2 { retries += 1; start() }
+                if retries < reconnectCount { retries += 1; start() }
                 else if !useVlc && engine == "auto" { player.pause(); useVlc = true; stallSeconds = 0 }
                 else { status = store.t("failed") }
             }
         }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "HH:mm"
-        clock = formatter.string(from: Date())
+        clock = Date().formatted(date: .omitted,time: .shortened)
         if !useVlc, let item = player.currentItem, item.duration.seconds.isFinite, item.duration.seconds > 0 {
             progress = min(1, max(0, player.currentTime().seconds / item.duration.seconds))
         } else if isLive {
@@ -337,6 +347,22 @@ struct PlayerView: View {
         guard let current = store.playing, let idx = list.firstIndex(where: { $0.id == current.id }), !list.isEmpty else { return }
         let next = list[(idx + delta + list.count) % list.count]
         store.openChannel(next)
+    }
+
+    private func applyPreferences() {
+        if useVlc {
+            vlc.prefer(audio: preferredAudio, subtitles: preferredSubs)
+            return
+        }
+        guard let item = player.currentItem else { return }
+        let preferences: [(AVMediaCharacteristic, String)] = [(.audible, preferredAudio), (.legible, preferredSubs)]
+        for (kind, language) in preferences where language != "auto" {
+            guard let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: kind) else { continue }
+            if language == "off" { item.select(nil, in: group); continue }
+            if let option = group.options.first(where: { ($0.extendedLanguageTag ?? $0.locale?.identifier ?? "").hasPrefix(language) }) {
+                item.select(option, in: group)
+            }
+        }
     }
 
     private func cycleAudio() {

@@ -1,6 +1,7 @@
 // Copyright (C) 2026 YAi. All rights reserved.
 import SwiftUI
 import UIKit
+import SlyxCore
 
 import MobileVLCKit
 
@@ -48,7 +49,12 @@ final class VlcBox {
     func applyTone() {
         guard let player else { return }
         let d = UserDefaults.standard
-        SlyxTone(player, d.bool(forKey: "eq"), CGFloat(d.double(forKey: "low")), CGFloat(d.double(forKey: "mid")), CGFloat(d.double(forKey: "high")), d.bool(forKey: "clarity"))
+        let trim = (0..<10).map { String(d.double(forKey: "toneBand" + String($0))) }.joined(separator: ",")
+        let curve = SlyxBridge.shared.tone(profile: d.string(forKey: "toneProfile") ?? "",
+            bass: d.double(forKey: "low"), mid: d.double(forKey: "mid"), treble: d.double(forKey: "high"),
+            voice: d.bool(forKey: "clarity"), adjustments: trim)
+        let values = (0..<11).map { curve.get(index: Int32($0)) }
+        values.withUnsafeBufferPointer { SlyxTone(player, d.bool(forKey: "eq"), $0.baseAddress) }
     }
 
     func seek(_ seconds: Double) {
@@ -71,6 +77,22 @@ final class VlcBox {
 
     func stop() {
         player?.stop()
+    }
+
+    func prefer(audio: String, subtitles: String) {
+        guard let player else { return }
+        let aliases = ["ru":["рус","russian","rus","[ru]"], "uk":["укр","ukrain","ukr","[uk]"],
+                       "en":["english","eng","англ","[en]"], "de":["deutsch","german","немец","deu","[de]"]]
+        func match(_ language: String, _ names: [Any]?, _ ids: [Any]?) -> Int32? {
+            guard let tokens = aliases[language], let titles = names as? [String], let numbers = ids as? [NSNumber] else { return nil }
+            for (name, value) in zip(titles, numbers) where value.int32Value >= 0 {
+                if tokens.contains(where: { name.localizedCaseInsensitiveContains($0) }) { return value.int32Value }
+            }
+            return nil
+        }
+        if let id = match(audio, player.audioTrackNames, player.audioTrackIndexes) { player.currentAudioTrackIndex = id }
+        if subtitles == "off" { player.currentVideoSubTitleIndex = -1 }
+        else if let id = match(subtitles, player.videoSubTitlesNames, player.videoSubTitlesIndexes) { player.currentVideoSubTitleIndex = id }
     }
 
     func cycleAudio() {

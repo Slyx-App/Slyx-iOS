@@ -12,6 +12,16 @@ import org.junit.Test
 import java.util.UUID
 
 class BridgeTest {
+    @Test fun toneLimitsOutputAndShapesSpeech() {
+        val flat = SlyxBridge.tone("",0.0,0.0,0.0,false,"")
+        assertTrue(flat.all { it == 0.0 })
+        val voice = SlyxBridge.tone("",0.0,0.0,0.0,true,"")
+        assertTrue(voice[7] > voice[1])
+        val shaped = SlyxBridge.tone("toneBass",12.0,0.0,-2.0,false,"9,0,0")
+        assertEquals(18.0,shaped[1],0.0001)
+        assertTrue(shaped.drop(1).all { it + shaped[0] <= 0.0 })
+    }
+
     @Test fun archiveUsesPlaylistTemplateAndCurrentTime() {
         val batch = SlyxBridge.readBatch("""#EXTM3U
             |#EXTINF:-1 catchup="append" catchup-days="3" catchup-source="?from={utc}&length={duration}",One

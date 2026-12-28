@@ -1,6 +1,7 @@
 // Copyright (C) 2026 YAi. All rights reserved.
 package com.yai.player.core.shared
 
+import com.yai.player.core.audio.EqPresets
 import com.yai.player.core.common.ByteArrayInput
 import com.yai.player.core.common.HttpEngine
 import com.yai.player.core.model.*
@@ -35,6 +36,29 @@ object SlyxBridge {
             Catchup(type, source = template.ifBlank { null }), start, length, now).orEmpty()
     }
 
+    // Output is preamplification followed by VLC's ten band gains.
+    fun tone(profile: String, bass: Double, mid: Double, treble: Double,
+             voice: Boolean, adjustments: String): DoubleArray {
+        val preset = when (profile) {
+            "toneNight" -> EqPresets.NIGHT
+            "toneCinema" -> EqPresets.CINEMA
+            "toneBass" -> EqPresets.BASS
+            "dialogue" -> EqPresets.VOCAL
+            else -> EqPresets.FLAT
+        }
+        val speech = if (voice) EqPresets.SPEECH.gainsDb else EqPresets.FLAT.gainsDb
+        val base = preset.gainsDb
+        val fine = adjustments.split(',')
+        val result = DoubleArray(11)
+        for (i in base.indices) {
+            val trim = fine.getOrNull(i)?.toDoubleOrNull()?.takeIf { it.isFinite() } ?: 0.0
+            val shelf = if (i < 3) bass else if (i < 7) mid else treble
+            result[i + 1] = (base[i] + speech[i] * 0.75 + shelf + trim).coerceIn(-18.0,18.0)
+        }
+        result[0] = minOf(preset.preampDb, -(result.maxOrNull() ?: 0.0))
+        return result
+    }
+
     fun xmlGuide(text: String): String = try {
         val guide = buildJsonArray {
             com.yai.player.core.xmltv.XmltvParser.parse(ByteArrayInput(text.encodeToByteArray())) { p ->
@@ -63,9 +87,13 @@ object SlyxBridge {
             val name = field("name")
             val xt = field("kind") == "xtream"
             val client: SourceClient = if (xt) XtreamClient(
-                XtreamSource(id, name, field("url"), field("login"), field("password")), network
+                XtreamSource(id, name, field("url"), field("login"), field("password"),
+                    liveFormat = if (field("liveFormat") == "m3u8") "m3u8" else "ts"), network
             ) else StalkerClient(StalkerSource(id, name, field("url"), mac = field("mac"),
                 login = field("login").ifBlank { null }, password = field("password").ifBlank { null },
+                deviceId = field("deviceId").ifBlank { null }, deviceId2 = field("deviceId2").ifBlank { null },
+                signature = field("signature").ifBlank { null }, timezone = field("timezone").ifBlank { "UTC" },
+                language = field("portalLanguage").ifBlank { "ru" },
                 serialNumber = field("serial").ifBlank { null }, model = field("model").ifBlank { null }), network)
             when (action) {
                 "series" -> encode(emptyList(), emptyList(), listOf(client.seriesDetails(Series(key, name))), emptyList())

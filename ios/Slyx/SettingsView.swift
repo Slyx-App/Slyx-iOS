@@ -5,6 +5,9 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("reconnectCount") private var reconnectCount = 2
+    @AppStorage("preferredAudio") private var preferredAudio = "auto"
+    @AppStorage("preferredSubs") private var preferredSubs = "auto"
     @AppStorage("engine") private var engine = "auto"
     @State private var currentPin = ""
     @State private var newPin = ""
@@ -43,7 +46,7 @@ struct SettingsView: View {
                             HStack {
                                 Text(String(profile.name.prefix(1))).font(.title2.bold()).frame(width: 50,height: 50).background(.teal.gradient, in: Circle())
                                 VStack(alignment: .leading) {
-                                    Text(profile.name).font(.headline)
+                                    Text(store.profileLabel(profile)).font(.headline)
                                     Text(store.t("profiles")).font(.caption)
                                 }
                                 Spacer()
@@ -137,8 +140,23 @@ struct SettingsView: View {
                 Text("VLC").tag("vlc")
             }.accessibilityIdentifier("settings-engine")
             Toggle(store.t("preview"), isOn: Binding(get: { !noPreview }, set: { noPreview = !$0 })).accessibilityIdentifier("settings-preview")
+            trackPreference("preferredAudio", $preferredAudio)
+            trackPreference("preferredSubs", $preferredSubs)
+            Stepper(store.t("reconnectCount") + " · " + String(reconnectCount), value: $reconnectCount, in: 0...6)
+                .accessibilityIdentifier("reconnect-count")
             EqualizerPanel()
         }
+    }
+
+    private func trackPreference(_ key: String, _ value: Binding<String>) -> some View {
+        Picker(store.t(key), selection: value) {
+            Text(store.t("auto")).tag("auto")
+            if key == "preferredSubs" { Text(store.t("off")).tag("off") }
+            Text("Русский").tag("ru")
+            Text("English").tag("en")
+            Text("Deutsch").tag("de")
+            Text("Українська").tag("uk")
+        }.accessibilityIdentifier(key)
     }
 
     private var languagePage: some View {
@@ -222,7 +240,7 @@ struct SettingsView: View {
             NavigationLink(store.t("channel")) { ChannelProtection() }
                     .accessibilityIdentifier("settings-channel-lock")
             ForEach(Array(Set(store.channels.map(\.group))).sorted(), id: \.self) { group in
-                Toggle(group, isOn: Binding(
+                Toggle(store.groupName(group), isOn: Binding(
                     get: { !store.hiddenGroups.contains(group) },
                     set: { on in
                         if on { store.hiddenGroups.removeAll { $0 == group } }
@@ -230,7 +248,7 @@ struct SettingsView: View {
                     }
                 ))
                 if !store.parentalHash.isEmpty {
-                Toggle(store.t("lock") + " · " + group, isOn: Binding(
+                Toggle(store.t("lock") + " · " + store.groupName(group), isOn: Binding(
                     get: { store.lockedGroups.contains(group) },
                     set: { on in
                         if on && !store.lockedGroups.contains(group) { store.lockedGroups.append(group) }

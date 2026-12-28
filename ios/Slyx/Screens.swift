@@ -7,8 +7,8 @@ struct HomeView: View {
 
     var body: some View {
         let visible = store.visibleChannels()
-        let byGroup = Dictionary(grouping: visible, by: \.group)
-        let byID = Dictionary(visible.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let byGroup = store.index.groups
+        let byID = store.index.byID
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 header
@@ -41,7 +41,7 @@ struct HomeView: View {
                     }
                     }
                     ForEach([false,true], id: \.self) { shows in
-                        let titles = Array(store.visibleMovies().lazy.filter { $0.series == shows }.prefix(16))
+                        let titles = Array((shows ? store.index.shows : store.index.films).prefix(16))
                         if !titles.isEmpty {
                             Text(store.t(shows ? "series" : "movies")).font(.headline)
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -58,8 +58,8 @@ struct HomeView: View {
                             }
                         }
                     }
-                    ForEach(byGroup.keys.sorted(), id: \.self) { group in
-                        Text(group).font(.headline).foregroundStyle(store.palette.text)
+                    ForEach(store.index.names, id: \.self) { group in
+                        Text(store.groupName(group)).font(.headline).foregroundStyle(store.palette.text)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
                                 ForEach((byGroup[group] ?? []).prefix(20)) { ch in
@@ -102,29 +102,45 @@ struct LiveView: View {
     @State private var schedule: ChannelItem?
     @Environment(\.verticalSizeClass) private var heightClass
 
+    @State private var results: [ChannelItem] = []
+    private var filtered: [ChannelItem] {
+        group.isEmpty && query.isEmpty && sort == "default" ? store.index.channels : results
+    }
+    @ViewBuilder private var controls: some View {
+            HStack(spacing: 8) {
+                Menu {
+                    Button(store.t("all")) { group = "" }
+                    Button(store.t("favorites")) { group = "__fav" }
+                    Button(store.t("recent")) { group = "__recent" }
+                    if store.shell != "vizo" || groups {
+                        ForEach(store.index.names, id: \.self) { name in Button(store.groupName(name)) { group = name } }
+                    }
+                } label: {
+                    Text(category + " · " + String(filtered.count)).font(.subheadline.bold()).lineLimit(1)
+                        .padding(.horizontal,15).frame(height: 44).foregroundStyle(.white).background(spectrum, in: Capsule())
+                }.accessibilityIdentifier("live-category")
+                Menu {
+                    Picker(store.t("sort"), selection: $sort) {
+                        Text(store.t("standard")).tag("default")
+                        Text(store.t("byName")).tag("name")
+                    }
+                } label: { Text(store.t("sort")).font(.caption.bold()).padding(.horizontal,12).frame(height: 44).glass(22) }
+                    .accessibilityIdentifier("live-sort")
+                if let channel = filtered.first {
+                    Button { schedule = channel } label: { Image(systemName: "calendar").frame(width: 44,height: 44).glass(22) }
+                        .accessibilityIdentifier("live-schedule").accessibilityLabel(store.t("program"))
+                }
+                Spacer(minLength: 0)
+            }.foregroundStyle(store.palette.text).padding(.horizontal)
+            TextField(store.t("search"), text: $query).padding(13).glass(15)
+                .padding(.horizontal).accessibilityIdentifier("live-search")
+    }
+
     var body: some View {
         VStack(alignment: .leading) {
-            SectionHeader(name: "live").padding(.horizontal)
-            TextField(store.t("search"), text: $query)
-                .textFieldStyle(.roundedBorder)
-                .padding(.horizontal)
-                .accessibilityIdentifier("live-search")
-            Picker(store.t("sort"), selection: $sort) {
-                Text(store.t("standard")).tag("default")
-                Text(store.t("byName")).tag("name")
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    chip(store.t("all"), "")
-                    chip(store.t("favorites"), "__fav")
-                    chip(store.t("recent"), "__recent")
-                    if store.shell != "vizo" || groups { ForEach(Array(Set(store.visibleChannels().map(\.group))).sorted(), id: \.self) { g in chip(g, g) } }
-                }
-                .padding(.horizontal)
-            }
-            if let current = preview ?? filtered.first, store.mode != "lite", !store.showSettings, heightClass != .compact, store.canPreview(current) {
+            if store.mode != "lite" { SectionHeader(name: "live").padding(.horizontal) }
+            controls
+            if let current = preview.flatMap({ store.index.byID[$0.id] }) ?? filtered.first, store.mode != "lite", !store.showSettings, heightClass != .compact, store.canPreview(current) {
                 OnAirPreview(channel: current).padding(.horizontal, 12)
                     .onChange(of: store.playing) { if $0 == nil { store.startPreview(current) } }
             }
@@ -163,6 +179,7 @@ struct LiveView: View {
                     HStack {
                         StationIcon(channel: ch)
                         VStack(alignment: .leading, spacing: 5) {
+                            Text(String(store.index.numbers[ch.id] ?? 0)).font(.caption2).foregroundStyle(store.palette.secondary)
                             Text(ch.name).font(.headline).foregroundStyle(store.palette.text)
                             ProgrammeSummary(channel: ch)
                         }
@@ -171,7 +188,8 @@ struct LiveView: View {
                         if ch.catchup { Text(store.t("archive")).font(.caption).foregroundStyle(store.palette.live) }
                     }
                 }
-                .listRowBackground(store.palette.card.opacity(0.68))
+                .listRowSeparator(.hidden)
+                .listRowBackground((preview?.id ?? filtered.first?.id) == ch.id ? store.palette.accent.opacity(0.13) : Color.clear)
                 .accessibilityIdentifier("live-\(ch.id)")
                 .swipeActions {
                     Button(store.t("favorites")) { store.toggleFavorite(ch) }
@@ -182,27 +200,43 @@ struct LiveView: View {
             .scrollContentBackground(.hidden)
             }
         }
+        .task(id: [store.index.identity.uuidString, group, query, sort, group == "__recent" ? store.recent.first ?? "" : ""]) {
+            await searchChannels()
+        }
         .sheet(item: $schedule) { ch in NavigationStack { StationSchedule(channel: ch) } }
         .background(CanvasBackground())
     }
 
-    private var filtered: [ChannelItem] {
-        var list = store.visibleChannels()
-        if group == "__fav" { list = list.filter(\.favorite) }
-        else if group == "__recent" { list = store.recent.compactMap { id in list.first { $0.id == id } } }
-        else if !group.isEmpty { list = list.filter { $0.group == group } }
-        if !query.isEmpty { list = list.filter { $0.name.matchesQuery(query) } }
-        if sort == "name" { list.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending } }
-        return list
+    private var category: String {
+        switch group {
+        case "": return store.t("all")
+        case "__fav": return store.t("favorites")
+        case "__recent": return store.t("recent")
+        default: return store.groupName(group)
+        }
     }
 
-    private func chip(_ title: String, _ value: String) -> some View {
-        Button(title) { group = value }
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .background(group == value ? store.palette.accent : store.palette.card)
-            .foregroundStyle(group == value ? .white : store.palette.text)
-            .clipShape(Capsule())
+    private func searchChannels() async {
+        results = []
+        preview = nil
+        let key = group, needle = query, order = sort
+        guard !key.isEmpty || !needle.isEmpty || order != "default" else { return }
+        if !needle.isEmpty { try? await Task.sleep(nanoseconds: 160_000_000) }
+        guard !Task.isCancelled else { return }
+        let index = store.index
+        let recent = store.recent
+        let matches = await Task.detached {
+            var list = index.channels
+            if key == "__fav" { list = list.filter(\.favorite) }
+            else if key == "__recent" { list = recent.compactMap { index.byID[$0] } }
+            else if !key.isEmpty { list = index.groups[key] ?? [] }
+            if !needle.isEmpty { list = list.filter { $0.name.matchesQuery(needle) } }
+            if order == "name" { list.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending } }
+            return list
+        }.value
+        if !Task.isCancelled { results = matches }
     }
+
 }
 
 struct GuideView: View {
@@ -211,16 +245,17 @@ struct GuideView: View {
     @State private var query = ""
     @State private var archive = false
     @State private var schedule: ChannelItem?
-    @State private var filter = ""
-    private let hour: CGFloat = 172
+    @State private var filter = "all"
+    @State private var matches = [ChannelItem]()
+    @State private var now = Date().timeIntervalSince1970
+    private let hour: CGFloat = 155
 
     var body: some View {
         let start = floor(anchor.timeIntervalSince1970 / 3600) * 3600
-        let now = Date().timeIntervalSince1970
-        let channels = filteredChannels()
+        let channels = (query.isEmpty && !archive && filter == "all") ? store.index.channels : matches
         let currentDate = Date(timeIntervalSince1970: start)
         VStack(spacing: 10) {
-            SectionHeader(name: "guide")
+            if store.mode != "lite" { SectionHeader(name: "guide") }
             HStack {
                 if let current = channels.first {
                     StationIcon(channel: current)
@@ -232,26 +267,39 @@ struct GuideView: View {
                     anchor = Date().addingTimeInterval(archive ? -10800 : 0)
                 }.accessibilityIdentifier("guide-archive")
             }
-            TextField(store.t("search"), text: $query).textFieldStyle(.roundedBorder)
+            TextField(store.t("search"), text: $query).padding(12).glass(15)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(["favorites","recent","all"], id: \.self) { key in
-                        Button(store.t(key)) { filter = key }.buttonStyle(.bordered).tint(filter == key ? .cyan : store.palette.secondary)
+                        Button(store.t(key)) { filter = key }.font(.subheadline.bold()).padding(.horizontal,14).frame(height: 42).background { if key == filter { Capsule().fill(spectrum) } }.glass(22).accessibilityIdentifier("filter-" + key)
                     }
                     DatePicker("", selection: $anchor, displayedComponents: .date).labelsHidden().accessibilityLabel(store.t("guide"))
                 }
             }
             HStack {
-                Button { anchor.addTimeInterval(-10800) } label: { Image(systemName: "chevron.left") }
-                    .accessibilityLabel(store.t("prev")).accessibilityIdentifier("guide-prev")
-                Spacer()
-                Button(currentDate.formatted(date: .abbreviated, time: .shortened)) { anchor = Date(); archive = false }
-                    .accessibilityIdentifier("guide-now")
-                Spacer()
-                Button { anchor.addTimeInterval(10800) } label: { Image(systemName: "chevron.right") }
-                    .accessibilityLabel(store.t("forward")).accessibilityIdentifier("guide-next")
-            }.buttonStyle(.bordered)
+                Button(store.t("earlierSlot")) { anchor.addTimeInterval(-10800) }.accessibilityIdentifier("guide-prev")
+                Button(store.t("liveNow")) { anchor = Date(); archive = false }.accessibilityIdentifier("guide-now")
+                Button(store.t("laterSlot")) { anchor.addTimeInterval(10800) }.accessibilityIdentifier("guide-next")
+                Spacer(minLength: 2)
+                Text(currentDate.formatted(.dateTime.day().month(.abbreviated))).font(.caption)
+            }.buttonStyle(GlassChip())
             if channels.isEmpty { Text(store.t("empty")) }
+            guideGrid(channels, start: start)
+        }
+        .padding(.horizontal, 12)
+        .foregroundStyle(store.palette.text)
+        .background(CanvasBackground())
+        .task(id: [store.index.identity.uuidString, query, filter, String(archive)]) { await searchGuide() }
+        .task {
+            while !Task.isCancelled {
+                now = Date().timeIntervalSince1970
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+            }
+        }
+        .sheet(item: $schedule) { ch in NavigationStack { StationSchedule(channel: ch) } }
+    }
+
+    private func guideGrid(_ channels: [ChannelItem], start: Double) -> some View {
             ScrollView(.horizontal) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 0) {
@@ -259,13 +307,17 @@ struct GuideView: View {
                             Text(Date(timeIntervalSince1970: start + Double(i) * 3600), style: .time)
                                 .font(.caption.monospacedDigit()).frame(width: hour, alignment: .leading)
                         }
-                    }.padding(.leading, 110)
+                    }.padding(.leading, 94)
                     ScrollView {
                         LazyVStack(spacing: 4) {
                             ForEach(channels) { ch in
                                 HStack(spacing: 0) {
-                                    Button(ch.name) { schedule = ch }
-                                        .font(.caption.bold()).lineLimit(3).frame(width: 110, alignment: .leading)
+                                    Button { schedule = ch } label: {
+                                        HStack(spacing: 5) {
+                                            StationIcon(channel: ch)
+                                            Text(ch.name).font(.caption2.bold()).lineLimit(3)
+                                        }.frame(width: 94,alignment: .leading)
+                                    }
                                     timeline(ch, start, now)
                                 }
                             }
@@ -273,21 +325,27 @@ struct GuideView: View {
                     }
                 }
             }
-        }
-        .padding(.horizontal, 12)
-        .foregroundStyle(store.palette.text)
-        .background(CanvasBackground())
-        .sheet(item: $schedule) { ch in NavigationStack { StationSchedule(channel: ch) } }
     }
 
-    private func filteredChannels() -> [ChannelItem] {
+    private func searchGuide() async {
+        matches = []
+        guard archive || !query.isEmpty || filter != "all" else { return }
+        if !query.isEmpty { try? await Task.sleep(nanoseconds: 150_000_000) }
+        guard !Task.isCancelled else { return }
         let recent = Set(store.recent)
-        return store.visibleChannels().filter { ch in
-            if archive && !ch.catchup { return false }
-            if filter == "favorites" && !ch.favorite { return false }
-            if filter == "recent" && !recent.contains(ch.id) { return false }
-            return ch.name.matchesQuery(query) || store.guideIndex[ch.id]?.contains { $0.title.matchesQuery(query) } == true
-        }
+        let channels = store.index.channels
+        let events = store.guideIndex
+        let mode = filter, needle = query
+        let past = archive
+        let result = await Task.detached {
+            channels.filter { ch in
+                if past && !ch.catchup { return false }
+                if mode == "favorites" && !ch.favorite { return false }
+                if mode == "recent" && !recent.contains(ch.id) { return false }
+                return ch.name.matchesQuery(needle) || events[ch.id]?.contains { $0.title.matchesQuery(needle) } == true
+            }
+        }.value
+        if !Task.isCancelled { matches = result }
     }
 
     private func timeline(_ ch: ChannelItem, _ start: Double, _ now: Double) -> some View {
@@ -308,7 +366,7 @@ struct GuideView: View {
                     }
                     .padding(5)
                     .frame(width: max(1, width - 2), height: 66, alignment: .leading)
-                    .background(item.start <= now && !past ? store.palette.accent.opacity(0.55) : store.palette.card)
+                    .background(item.start <= now && !past ? store.palette.accent.opacity(0.22) : store.palette.card.opacity(0.67))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
@@ -317,7 +375,7 @@ struct GuideView: View {
                 .offset(x: CGFloat((left - start) / 3600) * hour)
             }
             if now >= start && now < end {
-                Rectangle().fill(store.palette.live).frame(width: 2, height: 68)
+                Rectangle().fill(Color.cyan).frame(width: 2, height: 68)
                     .offset(x: CGFloat((now - start) / 3600) * hour).allowsHitTesting(false)
             }
         }.frame(width: hour * 6, height: 68, alignment: .leading)
@@ -331,27 +389,25 @@ struct LibraryView: View {
     @State private var group = ""
     @State private var search = ""
 
-    private func filtered(_ all: [MovieItem]) -> [MovieItem] {
-        let values = all.filter { (group == "" || group == "__new" || $0.group == group) && $0.name.matchesQuery(search) }
-        return group == "__new" ? Array(values.suffix(100).reversed()) : values
-    }
+    @State private var matches = [MovieItem]()
+    @State private var searching = false
 
     var body: some View {
         VStack(alignment: .leading) {
             Text(series ? store.t("series") : store.t("movies")).font(.title.bold()).foregroundStyle(store.palette.text).padding()
-            let all = store.visibleMovies().filter { $0.series == series }
+            let all = series ? store.index.shows : store.index.films
             TextField(store.t("search"), text: $search).textFieldStyle(.roundedBorder).padding(.horizontal)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     Button(store.t(series ? "series" : "movies")) { group = "" }
                     Button(store.t("latest")) { group = "__new" }
-                    ForEach(Set(all.map(\.group)).sorted(), id: \.self) { category in
-                        Button(category) { group = category }
+                    ForEach(series ? store.index.seriesGroups : store.index.filmGroups, id: \.self) { category in
+                        Button(store.groupName(category)) { group = category }
                     }
                 }.buttonStyle(.bordered).padding(.horizontal)
             }
-            let items = filtered(all)
-            if items.isEmpty {
+            let items = search.isEmpty && group.isEmpty ? all : matches
+            if searching { ProgressView() } else if items.isEmpty {
                 Text(store.t("empty")).foregroundStyle(store.palette.secondary).padding()
             } else {
                 ScrollView {
@@ -377,6 +433,20 @@ struct LibraryView: View {
             }
         }
         .background(CanvasBackground())
+        .task(id: [store.index.identity.uuidString, search, group, String(series)]) {
+            guard !search.isEmpty || !group.isEmpty else { matches = []; searching = false; return }
+            searching = true
+            let input = series ? store.index.shows : store.index.films
+            let needle = search
+            let key = group
+            if !needle.isEmpty { try? await Task.sleep(nanoseconds: 160_000_000) }
+            guard !Task.isCancelled else { return }
+            let result = await Task.detached {
+                let found = input.filter { (key == "" || key == "__new" || $0.group == key) && $0.name.matchesQuery(needle) }
+                return key == "__new" ? Array(found.suffix(100).reversed()) : found
+            }.value
+            if !Task.isCancelled { matches = result; searching = false }
+        }
         .sheet(item: $opened) { item in
             SeriesDetail(item: item, series: series)
                 .environmentObject(store)
@@ -400,7 +470,7 @@ struct SeriesDetail: View {
             VStack(alignment: .leading, spacing: 12) {
                 if !item.poster.isEmpty { AsyncImage(url: URL(string: item.poster)) { image in image.resizable().scaledToFit() } placeholder: { ProgressView() }.frame(maxHeight: 290).clipShape(RoundedRectangle(cornerRadius: 16)) }
                 Text(item.name).font(.title.bold())
-                Text(item.plot.isEmpty ? item.group : item.plot)
+                Text(item.plot.isEmpty ? store.groupName(item.group) : item.plot)
                 if !series {
                     Button(store.t("continue")) { launch(item) }
                         .accessibilityIdentifier("play-movie")
@@ -447,6 +517,8 @@ struct SeriesDetail: View {
 }
 
 struct SearchView: View {
+    @State private var hits = ([ChannelItem](), [MovieItem]())
+    @State private var searching = false
     @EnvironmentObject var store: AppStore
     @State private var query = ""
 
@@ -457,15 +529,29 @@ struct SearchView: View {
                 .padding()
                 .accessibilityIdentifier("global-search")
             List {
-                ForEach(store.visibleChannels().filter { query.isEmpty || $0.name.matchesQuery(query) }) { ch in
+                if searching { ProgressView() }
+                ForEach(query.isEmpty ? store.index.channels : hits.0) { ch in
                     Button(ch.name) { store.openChannel(ch) }
                 }
-                ForEach(store.visibleMovies().filter { query.isEmpty || $0.name.matchesQuery(query) }) { m in
+                ForEach(query.isEmpty ? store.index.videos : hits.1) { m in
                     NavigationLink(m.name) { SeriesDetail(item: m, series: m.series) }
                 }
             }
         }
         .background(CanvasBackground())
+        .task(id: [store.index.identity.uuidString, query]) {
+            hits = ([], [])
+            searching = !query.isEmpty
+            guard searching else { return }
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            guard !Task.isCancelled else { return }
+            let needle = query, index = store.index
+            let result = await Task.detached {
+                (index.channels.filter { $0.name.matchesQuery(needle) },
+                 index.videos.filter { $0.name.matchesQuery(needle) })
+            }.value
+            if !Task.isCancelled { hits = result; searching = false }
+        }
     }
 }
 
@@ -515,6 +601,42 @@ struct SourceEditor: View {
     @State var source: SourceRecord
     var onClose: () -> Void
     @State private var status: String?
+    private func value(_ key: WritableKeyPath<SourceRecord,String?>, fallback: String = "") -> Binding<String> {
+        Binding(get: { source[keyPath: key] ?? fallback }, set: { source[keyPath: key] = $0 })
+    }
+
+    @ViewBuilder private var providerFields: some View {
+                if source.kind == "stalker" {
+                    TextField(store.t("mac"), text: $source.mac).autocorrectionDisabled().privacySensitive().accessibilityIdentifier("source-mac")
+                    Text(store.t("macHint")).font(.footnote).foregroundStyle(store.palette.secondary)
+                    Button(store.t("generate")) { source.mac = randomMac(); copied = false }.accessibilityIdentifier("generate-mac")
+                    Button(store.t(copied ? "copiedAddress" : "copyAddress")) { UIPasteboard.general.setItems([[UTType.plainText.identifier: source.mac]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)]); copied = true }.disabled(source.mac.isEmpty).accessibilityIdentifier("copy-mac")
+                }
+                if source.kind != "m3u" {
+                    TextField(store.t("login"), text: $source.login).textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive().accessibilityIdentifier("source-login")
+                    SecureField(store.t("password"), text: $source.password)
+                }
+                if source.kind == "stalker" {
+                    Section(store.t("deviceInfo")) {
+                        TextField(store.t("model"), text: $source.model)
+                        TextField(store.t("serial"), text: $source.serial)
+                        TextField("Device ID", text: value(\.deviceId))
+                        TextField("Device ID 2", text: value(\.deviceId2))
+                        SecureField(store.t("portalSignature"), text: value(\.signature))
+                        Picker(store.t("serverZone"), selection: value(\.timezone)) {
+                            Text(store.t("auto")).tag("")
+                            ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { zone in Text(zone).tag(zone) }
+                        }
+                    }.autocorrectionDisabled().textInputAutocapitalization(.never).privacySensitive()
+                }
+                if source.kind == "xtream" {
+                    Picker(store.t("streamFormat"), selection: value(\.liveFormat, fallback: "ts")) {
+                        Text("MPEG-TS").tag("ts")
+                        Text("HLS").tag("m3u8")
+                    }
+                }
+    }
+
     private var addressFields: SourceRecord {
         var value = source
         value.excludedGroups = nil
@@ -543,6 +665,7 @@ struct SourceEditor: View {
         .accessibilityIdentifier("choose-" + kind)
     }
 
+    @State private var copied = false
     @State private var choosing = false
     @State private var importing = false
 
@@ -565,17 +688,8 @@ struct SourceEditor: View {
                 TextField(source.kind == "m3u" ? store.t("url") : source.kind == "xtream" ? store.t("server") : store.t("portal"), text: $source.url)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled().keyboardType(.URL)
-                    .accessibilityIdentifier("source-url")
-                if source.kind != "m3u" {
-                    TextField(store.t("login"), text: $source.login).accessibilityIdentifier("source-login")
-                    SecureField(store.t("password"), text: $source.password)
-                }
-                if source.kind == "stalker" {
-                    TextField(store.t("mac"), text: $source.mac).accessibilityIdentifier("source-mac")
-                    Button(store.t("generate")) { source.mac = randomMac() }.accessibilityIdentifier("generate-mac")
-                    TextField(store.t("model"), text: $source.model)
-                    TextField(store.t("serial"), text: $source.serial)
-                }
+                    .privacySensitive().accessibilityIdentifier("source-url")
+                providerFields
                 if source.kind == "m3u" {
                     Button(store.t("file")) { importing = true }.accessibilityIdentifier("source-file")
                 }
@@ -659,7 +773,7 @@ private struct GroupSelection: View {
     @State private var query = ""
     var body: some View {
         List(store.checkedGroups.filter { $0.matchesQuery(query) }, id: \.self) { name in
-            Toggle(name, isOn: Binding(get: {
+            Toggle(store.groupName(name), isOn: Binding(get: {
                 !(source.excludedGroups ?? []).contains(name)
             }, set: { enabled in
                 var excluded = Set(source.excludedGroups ?? [])

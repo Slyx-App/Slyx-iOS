@@ -49,6 +49,7 @@ struct StationSchedule: View {
         }
         .background(CanvasBackground())
         .navigationTitle(channel.name)
+        .toolbar { Button(store.t("cancel")) { dismiss() }.accessibilityIdentifier("schedule-close") }
         .alert(store.t("remind"), isPresented: $notice) { Button("OK") {} } message: { Text(store.t("notificationError")) }
         .task {
             let requests = await UNUserNotificationCenter.current().pendingNotificationRequests()

@@ -104,10 +104,10 @@ struct WhoView: View {
                             VStack {
                                 Circle().fill((profile.guest ? Color.orange : Color.teal).gradient).frame(width: 72, height: 72)
                                     .overlay { if profile.guest { Image(systemName: "bolt.fill").font(.title).foregroundStyle(.white) } else { Text(String(profile.name.prefix(1))).font(.title).foregroundStyle(.white) } }
-                                Text(profile.name).foregroundStyle(store.palette.text)
+                                Text(store.profileLabel(profile)).foregroundStyle(store.palette.text)
                             }
                         }
-                        .accessibilityLabel(profile.name)
+                        .accessibilityLabel(store.profileLabel(profile))
                         .accessibilityIdentifier("profile-\(profile.id)")
                     }
                     Button { store.showSettings = true } label: {
@@ -187,7 +187,7 @@ struct PhoneShell: View {
                 case "guide": GuideView()
                 case "movies": LibraryView(series: false)
                 case "series": LibraryView(series: true)
-                case "search": SearchView()
+                case "favorites": ChannelCollection(mode: "favorites")
                 case "local": LocalFilesView()
                 default: HomeView()
                 }
@@ -200,11 +200,18 @@ struct PhoneShell: View {
                 if store.mode != "lite" {
                 tabButton("movies", "film", store.t("movies"))
                 tabButton("series", "play.rectangle", store.t("series"))
-                } else { Button { store.showSettings = true } label: { Image(systemName: "gear").frame(maxWidth: .infinity) }.accessibilityLabel(store.t("settings")).accessibilityIdentifier("lite-settings") }
-                tabButton("search", "magnifyingglass", store.t("search"))
+                } else {
+                    tabButton("favorites","heart.fill",store.t("favorites"))
+                    Button { store.showSettings = true } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: "gear")
+                            Text(store.t("settings")).font(.caption2).lineLimit(1)
+                        }.frame(maxWidth: .infinity)
+                    }.foregroundStyle(store.palette.text).accessibilityLabel(store.t("settings")).accessibilityIdentifier("lite-settings")
+                }
             }
             .onAppear { if store.mode == "lite" || UserDefaults.standard.bool(forKey: "startLive") { tab = "live" } }
-            .onChange(of: store.mode) { if $0 == "lite" { tab = "live" } }
+            .onChange(of: store.mode) { if $0 == "lite" || tab == "favorites" { tab = "live" } }
             .padding(.vertical, 8)
             .glass(34)
             .padding(.horizontal, 8)
@@ -238,7 +245,7 @@ struct PadShell: View {
     var body: some View {
         NavigationSplitView {
             List {
-                side("home", store.t("home"))
+                if store.mode != "lite" { side("home", store.t("home")) }
                 side("live", store.t("live"))
                 side("guide", store.t("guide"))
                 side("favorites", store.t("favorites"))
@@ -252,6 +259,7 @@ struct PadShell: View {
                 side("search", store.t("search"))
                 side("remote", store.t("remote"))
                 side("sources", store.t("sources"))
+                side("local", store.t("local"))
             }
             .scrollContentBackground(.hidden)
             .background(CanvasBackground())
@@ -268,14 +276,17 @@ struct PadShell: View {
             case "multi": MultiScreen()
             case "remote": RemoteView()
             case "sources": SourcesView()
+            case "local": LocalFilesView()
             default: HomeView()
             }
         }
+        .onAppear { if store.mode == "lite" || UserDefaults.standard.bool(forKey: "startLive") { section = "live" } }
+        .onChange(of: store.mode) { if $0 == "lite" { section = "live" } }
     }
 
     private func shortcut(_ id: String) -> KeyEquivalent {
-        let sections = ["home","live","guide","movies","series","search","sources","remote","favorites","recent","sport","multi"]
-        return KeyEquivalent(Array("1234567890sm")[sections.firstIndex(of: id) ?? 0])
+        let sections = ["home","live","guide","movies","series","search","sources","remote","favorites","recent","sport","multi","local"]
+        return KeyEquivalent(Array("1234567890sml")[sections.firstIndex(of: id) ?? 0])
     }
 
     private func side(_ id: String, _ title: String) -> some View {

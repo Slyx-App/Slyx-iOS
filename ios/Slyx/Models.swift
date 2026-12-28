@@ -24,6 +24,12 @@ struct SourceRecord: Codable, Identifiable, Hashable {
     var epgUrls: [String]
     var excludedGroups: [String]? = nil
     var skipAdult: Bool? = nil
+    var deviceId: String? = nil
+    var deviceId2: String? = nil
+    var signature: String? = nil
+    var timezone: String? = nil
+    var portalLanguage: String? = nil
+    var liveFormat: String? = nil
 }
 
 struct ChannelItem: Codable, Identifiable, Hashable {

@@ -17,7 +17,6 @@ final class SlyxUITests: XCTestCase {
         app.buttons["tab-live"].tap()
         app.buttons["tab-guide"].tap()
         app.buttons["tab-movies"].tap()
-        app.buttons["tab-search"].tap()
         app.buttons["tab-home"].tap()
         app.buttons["home-settings"].tap()
         XCTAssertTrue(app.buttons["settings-sources"].waitForExistence(timeout: 5))
@@ -38,11 +37,16 @@ final class SlyxUITests: XCTestCase {
         attach(app, name: "source-types")
         app.buttons["choose-m3u"].tap()
         XCTAssertTrue(app.textFields["source-url"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["source-file"].isEnabled)
+        XCTAssertTrue(app.textFields["source-epg"].exists)
         attach(app, name: "source-editor")
+        XCTAssertTrue(app.segmentedControls["source-kind"].exists)
         app.buttons["Stalker"].tap()
         XCTAssertTrue(app.textFields["source-mac"].waitForExistence(timeout: 8))
         attach(app, name: "source-stalker")
+        XCTAssertTrue(app.buttons["generate-mac"].isEnabled)
         app.buttons["generate-mac"].tap()
+        XCTAssertTrue(app.buttons["copy-mac"].isEnabled)
         app.buttons["Xtream"].tap()
         XCTAssertTrue(app.textFields["source-login"].waitForExistence(timeout: 8))
         attach(app, name: "source-xtream")
@@ -71,6 +75,7 @@ final class SlyxUITests: XCTestCase {
         app.buttons["source-check"].tap()
         XCTAssertTrue(app.staticTexts["source-verified"].waitForExistence(timeout: 35))
         if !app.buttons["source-save"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.descendants(matching: .any)["source-groups"].exists)
         app.buttons["source-save"].tap()
         XCTAssertTrue(app.buttons["add-source"].waitForExistence(timeout: 12))
         if app.buttons["BackButton"].waitForExistence(timeout: 3) {
@@ -105,6 +110,10 @@ final class SlyxUITests: XCTestCase {
         let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-m3u:'")).firstMatch
         XCTAssertTrue(channel.waitForExistence(timeout: 15))
         attach(app, name: "live")
+        app.buttons["live-schedule"].tap()
+        attach(app, name: "schedule")
+        app.buttons["schedule-close"].tap()
+        XCTAssertTrue(app.buttons["live-category"].waitForExistence(timeout: 8))
         channel.tap()
         XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 8))
         _ = app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 18)
@@ -134,8 +143,9 @@ final class SlyxUITests: XCTestCase {
         app.buttons["guide-next"].tap()
         app.buttons["guide-archive"].tap()
         app.buttons["guide-now"].tap()
-        app.buttons["tab-search"].tap()
+        app.buttons["search-guide"].tap()
         XCTAssertTrue(app.textFields["global-search"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
         app.buttons["tab-series"].tap()
         attach(app, name: "shows")
         app.buttons["tab-movies"].tap()
@@ -216,7 +226,7 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(app.buttons["load-demo"].waitForExistence(timeout: 8))
         app.buttons["load-demo"].tap()
         XCTAssertTrue(app.buttons["home-banner"].waitForExistence(timeout: 15))
-        app.buttons["tab-search"].tap()
+        app.buttons["search-home"].tap()
         let search = app.textFields["global-search"]
         search.tap()
         search.typeText("SlyX")
@@ -229,9 +239,11 @@ final class SlyxUITests: XCTestCase {
         app.launch()
         app.buttons["look-vizo"].tap()
         attach(app, name: "welcome-vizo")
+        XCTAssertTrue(app.descendants(matching: .any)["theme-picker"].exists)
         app.buttons["open-remote"].tap()
         XCTAssertTrue(app.textFields["remote-host"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["remote-connect"].isEnabled)
+        XCTAssertTrue(app.buttons["remote-discover"].exists)
         attach(app, name: "remote")
     }
 
@@ -294,6 +306,8 @@ final class SlyxUITests: XCTestCase {
         app.buttons["settings-close"].tap()
         XCTAssertFalse(app.buttons["tab-movies"].exists)
         attach(app, name: "lite-live")
+        app.buttons["tab-favorites"].tap()
+        attach(app, name: "lite-favorites")
         app.buttons["tab-guide"].tap()
         XCTAssertTrue(app.buttons["guide-prev"].waitForExistence(timeout: 6))
         attach(app, name: "lite-guide")
@@ -324,6 +338,75 @@ final class SlyxUITests: XCTestCase {
         current.typeText(temporary)
         app.buttons["settings-channel-lock"].tap()
         attach(app, name: "channel-lock")
+    }
+
+    func testLanguageLabelsAndProfileEditor() {
+        for (locale, title) in [("en","Guest"), ("de","Gast"), ("uk","Гість"), ("ru","Гость")] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-slyx-reset"]
+            app.launchEnvironment["SLYX_TEST_LOCALE"] = locale
+            app.launch()
+            let guest = app.buttons["profile-guest"]
+            XCTAssertTrue(guest.waitForExistence(timeout: 12))
+            let visible = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", title), object: guest)
+            XCTAssertEqual(XCTWaiter.wait(for: [visible], timeout: 8), .completed, locale)
+            attach(app, name: "profiles-" + locale)
+            if locale == "ru" {
+                app.buttons["profile-home"].tap()
+                app.buttons["home-settings"].tap()
+                app.buttons["settings-start"].tap()
+                app.buttons["profile-edit"].tap()
+                attach(app, name: "profile-edit")
+                app.buttons["profile-save"].tap()
+                app.buttons["settings-profiles"].tap()
+                XCTAssertTrue(guest.waitForExistence(timeout: 10))
+            }
+            app.terminate()
+        }
+    }
+
+    func testLocalLibraryAndQueue() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset", "-fixture-library"]
+        app.launch()
+        app.buttons["profile-guest"].tap()
+        app.buttons["home-settings"].tap()
+        let library = app.buttons["settings-local"]
+        if !library.isHittable { app.swipeUp() }
+        library.tap()
+        let file = app.buttons["local-file"].firstMatch
+        XCTAssertTrue(file.waitForExistence(timeout: 20))
+        let add = app.buttons["queue-add"].firstMatch
+        add.tap()
+        XCTAssertFalse(add.isEnabled)
+        attach(app, name: "local-library")
+        file.tap()
+        XCTAssertTrue(app.staticTexts["video-ready-VLC"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.descendants(matching: .any)["player-progress"].exists)
+        app.buttons["player-close"].tap()
+    }
+
+    func testChannelPreviewAndSort() {
+        let app = startDemo()
+        app.buttons["tab-live"].tap()
+        app.buttons["live-sort"].tap()
+        let sorted = app.buttons["По имени"]
+        XCTAssertTrue(sorted.waitForExistence(timeout: 6))
+        sorted.tap()
+        app.buttons["live-category"].tap()
+        app.buttons["Все каналы"].tap()
+        let preview = app.buttons["channel-preview"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 10))
+        preview.tap()
+        XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 10))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
+        attach(app, name: "player-landscape")
+        app.buttons["player-next"].tap()
+        XCTAssertTrue(app.buttons["player-prev"].waitForExistence(timeout: 10))
+        app.buttons["player-prev"].tap()
+        XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 10))
     }
 
     func testVLCTransportStream() { verifyVideo("ts") }
@@ -396,6 +479,8 @@ final class SlyxUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-slyx-reset"]
         app.launch()
+        XCTAssertTrue(app.buttons["profile-guest"].waitForExistence(timeout: 12))
+        attach(app, name: "ipad-welcome")
         app.buttons["profile-guest"].tap()
         XCTAssertFalse(app.buttons["tab-home"].exists)
         let live = app.buttons["side-live"]
