@@ -70,15 +70,19 @@ jobs:
             rm -rf TestResults.xcresult
             xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PHONE_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -only-testing:SlyxUITests -resultBundlePath TestResults.xcresult
           }
+          status=0
           if ! run_tests; then
-            echo "Повтор UI-тестов после сбоя запуска accessibility"
+            echo "Повтор UI-тестов после сбоя"
             xcrun simctl shutdown all || true
             xcrun simctl boot "${PHONE_SIM}" || true
             sleep 10
-            run_tests
+            run_tests || status=1
           fi
           mkdir -p reports/screens
-          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path reports/screens
+          if [ -d TestResults.xcresult ]; then
+            xcrun xcresulttool export attachments --path TestResults.xcresult --output-path reports/screens || true
+          fi
+          exit $status
 
       - name: Замер большого плейлиста
         if: always()

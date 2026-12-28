@@ -4,6 +4,7 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var unlockPin = ""
 
     private var playback: Binding<PlaybackItem?> {
         Binding(
@@ -46,6 +47,21 @@ struct RootView: View {
         }
         .sheet(isPresented: $store.showSettings) {
             SettingsView().environmentObject(store)
+        }
+        .alert(store.t("pin"), isPresented: Binding(get: { store.pendingLocked != nil }, set: { if !$0 { store.pendingLocked = nil } })) {
+            SecureField(store.t("pin"), text: $unlockPin)
+            Button(store.t("check")) {
+                if let channel = store.pendingLocked, store.parentalMatches(unlockPin) {
+                    store.remember(channel)
+                    store.playing = channel
+                }
+                unlockPin = ""
+                store.pendingLocked = nil
+            }
+            Button(store.t("cancel"), role: .cancel) {
+                unlockPin = ""
+                store.pendingLocked = nil
+            }
         }
     }
 }

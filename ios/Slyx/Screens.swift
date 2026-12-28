@@ -125,8 +125,12 @@ struct LiveView: View {
             List(filtered) { ch in
                 Button {
                     preview = ch
-                    store.remember(ch)
-                    store.playing = ch
+                    if ch.locked || store.lockedGroups.contains(ch.group) {
+                        store.pendingLocked = ch
+                    } else {
+                        store.remember(ch)
+                        store.playing = ch
+                    }
                 } label: {
                     HStack {
                         Text(ch.name).foregroundStyle(store.palette.text)

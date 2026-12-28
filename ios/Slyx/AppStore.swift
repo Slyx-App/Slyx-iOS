@@ -32,6 +32,8 @@ final class AppStore: ObservableObject {
     @Published var playingMovie: MovieItem?
     @Published var catchupURL: String?
     @Published var catchupTitle: String?
+    @Published var pendingLocked: ChannelItem?
+    @Published var lockedGroups: [String] = []
 
     private var channelMap: [String: [ChannelItem]] = [:]
     private var movieMap: [String: [MovieItem]] = [:]
@@ -440,7 +442,7 @@ final class AppStore: ObservableObject {
     }
 
     private func save() {
-        let snap = AppSnapshot(profiles: profiles, sources: sources, channels: nil, movies: nil, programmes: nil, recent: recentMap, language: language, theme: theme, appearance: appearance, shell: shell, mode: mode, wifiOnly: wifiOnly, keepDays: keepDays, parentalPin: "", hiddenGroups: hiddenGroups, refreshHours: refreshHours, parentalHash: parentalHash)
+        let snap = AppSnapshot(profiles: profiles, sources: sources, channels: nil, movies: nil, programmes: nil, recent: recentMap, language: language, theme: theme, appearance: appearance, shell: shell, mode: mode, wifiOnly: wifiOnly, keepDays: keepDays, parentalPin: "", hiddenGroups: hiddenGroups, refreshHours: refreshHours, parentalHash: parentalHash, lockedGroups: lockedGroups)
         if let data = try? JSONEncoder().encode(snap) {
             try? data.write(to: fileURL(), options: .atomic)
         }
@@ -479,6 +481,7 @@ final class AppStore: ObservableObject {
         parentalHash = snap.parentalHash ?? ""
         refreshHours = snap.refreshHours ?? 6
         hiddenGroups = snap.hiddenGroups
+        lockedGroups = snap.lockedGroups ?? []
         if !parentalPin.isEmpty && parentalHash.isEmpty {
             parentalHash = PinHash.make(parentalPin)
             parentalPin = ""

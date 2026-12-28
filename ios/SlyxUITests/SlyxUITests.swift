@@ -4,6 +4,7 @@ import XCTest
 final class SlyxUITests: XCTestCase {
     func testGuestOpensHomeAndSettings() {
         let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset"]
         app.launch()
         let guest = app.buttons["profile-guest"]
         XCTAssertTrue(guest.waitForExistence(timeout: 8))
@@ -21,6 +22,7 @@ final class SlyxUITests: XCTestCase {
 
     func testAddPlaylistPathShowsEditor() {
         let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset"]
         app.launch()
         app.buttons["profile-guest"].tap()
         app.buttons["home-settings"].tap()
@@ -34,6 +36,7 @@ final class SlyxUITests: XCTestCase {
 
     func testDemoPlaylistOpensChannel() {
         let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset"]
         app.launch()
         app.buttons["profile-guest"].tap()
         let demo = app.buttons["load-demo"]
@@ -57,9 +60,12 @@ final class SlyxUITests: XCTestCase {
 
     func testGuideAndSearchAfterDemo() {
         let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset"]
         app.launch()
         app.buttons["profile-guest"].tap()
-        app.buttons["load-demo"].tap()
+        let demo = app.buttons["load-demo"]
+        XCTAssertTrue(demo.waitForExistence(timeout: 5))
+        demo.tap()
         app.buttons["tab-guide"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["guide-timeline"].waitForExistence(timeout: 5))
         attach(app, name: "guide")

@@ -76,4 +76,5 @@ struct AppSnapshot: Codable {
     var hiddenGroups: [String]
     var refreshHours: Int?
     var parentalHash: String?
+    var lockedGroups: [String]?
 }

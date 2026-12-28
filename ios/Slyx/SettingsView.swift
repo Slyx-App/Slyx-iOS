@@ -64,6 +64,13 @@ struct SettingsView: View {
                                 else if !store.hiddenGroups.contains(group) { store.hiddenGroups.append(group) }
                             }
                         ))
+                        Toggle("Блок: \(group)", isOn: Binding(
+                            get: { store.lockedGroups.contains(group) },
+                            set: { on in
+                                if on && !store.lockedGroups.contains(group) { store.lockedGroups.append(group) }
+                                if !on { store.lockedGroups.removeAll { $0 == group } }
+                            }
+                        ))
                     }
                 }
                 Section(store.t("local")) {
