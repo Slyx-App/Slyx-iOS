@@ -18,8 +18,24 @@ jobs:
       - name: Тесты ядра
         run: ./gradlew jvmTest --continue
 
-      - name: Фреймворк для симулятора
-        run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
+      - name: Фреймворк для симулятора и устройства
+        run: |
+          if [ "$(uname -m)" = "x86_64" ]; then
+            ./gradlew :shared:linkDebugFrameworkIosX64
+          else
+            ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
+          fi
+          ./gradlew :shared:linkDebugFrameworkIosArm64 :shared:linkReleaseFrameworkIosArm64
+
+      - name: MobileVLCKit
+        run: |
+          mkdir -p ios/Vendor
+          curl -L --fail --retry 3 -o /tmp/MobileVLCKit.tar.xz \
+            https://artifacts.videolan.org/VLCKit/MobileVLCKit/MobileVLCKit-3.7.5-a213fd11-6de05adc.tar.xz
+          rm -rf /tmp/MobileVLCKit-binary ios/Vendor/MobileVLCKit.xcframework
+          tar -xJf /tmp/MobileVLCKit.tar.xz -C /tmp
+          mv /tmp/MobileVLCKit-binary/MobileVLCKit.xcframework ios/Vendor/
+          test -d ios/Vendor/MobileVLCKit.xcframework
 
       - name: XcodeGen
         run: brew install xcodegen
@@ -85,13 +101,42 @@ jobs:
           fi
           exit $status
 
-      - name: Замер большого плейлиста
+      - name: Замер большого плейлиста и холодного старта
         if: always()
         run: |
           xcrun simctl boot "${PHONE_SIM}" || true
           APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'Slyx.app' -path '*Debug-iphonesimulator*' | head -n 1)
           test -n "$APP"
           xcrun simctl install booted "$APP"
+          START=$(python3 - <<'PY'
+          import time
+          print(int(time.time() * 1000))
+          PY
+          )
+          xcrun simctl launch booted app.slyx.player -slyx-reset
+          DATA=$(xcrun simctl get_app_container booted app.slyx.player data)
+          for i in $(seq 1 20); do
+            if [ -f "$DATA/Documents/slyx-launch.txt" ]; then
+              break
+            fi
+            sleep 1
+          done
+          END=$(python3 - <<'PY'
+          import time
+          print(int(time.time() * 1000))
+          PY
+          )
+          mkdir -p reports
+          {
+            echo "coldStartWallMs=$((END-START))"
+            if [ -f "$DATA/Documents/slyx-launch.txt" ]; then
+              cat "$DATA/Documents/slyx-launch.txt"
+            else
+              echo "launchFile=missing"
+            fi
+          } > reports/launch.txt
+          cat reports/launch.txt
+          xcrun simctl terminate booted app.slyx.player || true
           xcrun simctl launch booted app.slyx.player -slyx-benchmark
           DATA=$(xcrun simctl get_app_container booted app.slyx.player data)
           for i in $(seq 1 30); do
@@ -100,7 +145,6 @@ jobs:
             fi
             sleep 2
           done
-          mkdir -p reports
           cp "$DATA/Documents/slyx-benchmark.txt" reports/benchmark.txt
           cat reports/benchmark.txt
 
@@ -122,5 +166,6 @@ jobs:
             Slyx-unsigned.ipa
             reports/screens
             reports/benchmark.txt
+            reports/launch.txt
             TestResults.xcresult
           if-no-files-found: warn

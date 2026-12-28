@@ -30,6 +30,8 @@ subprojects {
         if (mac) {
             iosArm64()
             iosSimulatorArm64()
+            // macos-15-intel собирает симулятор под x86_64, поэтому нужна и цель iosX64.
+            iosX64()
             // Промежуточный iosMain нужен каталогам src/iosMain. Шаблон иерархии
             // на этих модулях его не создаёт: иначе iosMainApi не находится.
             val commonMain = sourceSets.getByName("commonMain")
@@ -37,6 +39,7 @@ subprojects {
             iosMain.dependsOn(commonMain)
             sourceSets.getByName("iosArm64Main").dependsOn(iosMain)
             sourceSets.getByName("iosSimulatorArm64Main").dependsOn(iosMain)
+            sourceSets.getByName("iosX64Main").dependsOn(iosMain)
         }
     }
     tasks.withType<Test>().configureEach {

@@ -41,6 +41,30 @@ object SlyxBridge {
                     })
                 }
             })
+            put("series", buildJsonArray {
+                for (s in playlist.series) {
+                    add(buildJsonObject {
+                        put("id", JsonPrimitive(s.id))
+                        put("name", JsonPrimitive(s.name))
+                        put("group", JsonPrimitive(s.group ?: ""))
+                        put("poster", JsonPrimitive(s.poster ?: ""))
+                        put("episodes", buildJsonArray {
+                            for (season in s.seasons) {
+                                for (ep in season.episodes) {
+                                    add(buildJsonObject {
+                                        put("id", JsonPrimitive(ep.id))
+                                        put("seriesId", JsonPrimitive(s.id))
+                                        put("season", JsonPrimitive(season.number))
+                                        put("number", JsonPrimitive(ep.number))
+                                        put("title", JsonPrimitive(ep.title ?: ""))
+                                        put("url", JsonPrimitive(ep.url ?: ""))
+                                    })
+                                }
+                            }
+                        })
+                    })
+                }
+            })
             put("epg", JsonArray(playlist.header.epgUrls.map { JsonPrimitive(it) }))
             put("entries", JsonPrimitive(playlist.stats.entries))
         }.toString()

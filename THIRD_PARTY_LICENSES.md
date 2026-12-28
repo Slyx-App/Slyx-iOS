@@ -14,5 +14,8 @@ LICENSE проекта не меняется. Ниже — библиотеки,
 | Okio | 3.9.0 | Apache-2.0 | распаковка gzip |
 | OkHttp MockWebServer | 4.12.0 | Apache-2.0 | только JVM-тесты |
 | JUnit | 4.13.2 | EPL-1.0 | только JVM-тесты, в приложение не входит |
+| MobileVLCKit | 3.7.5 | LGPL-2.1 | второй движок плеера, динамический `MobileVLCKit.xcframework` |
 
 JUnit нужен лишь для запуска уже существующих тестов и в поставку приложения не входит.
+
+MobileVLCKit подключается динамическим фреймворком и не линкуется статически. Исходники: https://code.videolan.org/videolan/VLCKit. Готовый архив: https://artifacts.videolan.org/VLCKit/MobileVLCKit/MobileVLCKit-3.7.5-a213fd11-6de05adc.tar.xz. Текст LGPL-2.1 лежит в архиве как `COPYING.txt`. Заменить библиотеку можно, подменив `ios/Vendor/MobileVLCKit.xcframework` и пересобрав приложение.

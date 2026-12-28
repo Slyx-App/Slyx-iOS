@@ -18,25 +18,45 @@ struct PlayerView: View {
     @State private var sleepMinutes = 0
     @State private var status = ""
     @State private var retries = 0
+    @State private var useVlc = false
+    @State private var pip: AVPictureInPictureController?
+    @State private var layerView: PlayerLayerView?
+    @State private var vlc = VlcBox()
+    @State private var progress: Double = 0
+    @State private var clock = ""
+    @State private var ticking = true
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VideoSurface(player: player, fill: aspect == "fill")
-                .ignoresSafeArea()
-                .gesture(DragGesture().onEnded { value in
-                    guard !locked, isLive else { return }
-                    if value.translation.width < -40 { zap(1) }
-                    if value.translation.width > 40 { zap(-1) }
-                })
-                .onTapGesture { if !locked { overlay.toggle() } }
+            Group {
+                if useVlc {
+                    VlcSurface(url: url, box: vlc)
+                } else {
+                    PlayerLayerSurface(player: player, fill: aspect == "fill") { view in
+                        layerView = view
+                        if AVPictureInPictureController.isPictureInPictureSupported() {
+                            pip = AVPictureInPictureController(playerLayer: view.playerLayer)
+                        }
+                    }
+                }
+            }
+            .ignoresSafeArea()
+            .gesture(DragGesture().onEnded { value in
+                guard !locked, isLive else { return }
+                if value.translation.width < -40 { zap(1) }
+                if value.translation.width > 40 { zap(-1) }
+            })
+            .onTapGesture { if !locked { overlay.toggle() } }
             if overlay && !locked {
-                VStack {
+                VStack(spacing: 0) {
                     headerBar
                     Spacer()
                     controlBar
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .zIndex(2)
+                .allowsHitTesting(true)
             }
             if locked {
                 VStack {
@@ -47,8 +67,8 @@ struct PlayerView: View {
                 }
             }
         }
-        .onAppear { start() }
-        .onDisappear { player.pause() }
+        .onAppear { start(); tick() }
+        .onDisappear { ticking = false; player.pause(); vlc.stop() }
         .statusBarHidden(true)
     }
 
@@ -75,14 +95,29 @@ struct PlayerView: View {
     }
 
     private var controlBar: some View {
-        VStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             if !status.isEmpty {
                 Text(status).foregroundStyle(.white)
                 Button(store.t("retry")) { start() }.accessibilityIdentifier("player-retry")
             }
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.caption).foregroundStyle(Color(red: 0.36, green: 0.83, blue: 0.65))
+                    Text(title).font(.title3.bold()).foregroundStyle(.white).lineLimit(1)
+                    Text(clock).font(.caption2).foregroundStyle(.white.opacity(0.75))
+                }
+                Spacer()
+                if isLive {
+                    Text("Live").font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.red).clipShape(Capsule())
+                }
+            }
+            ProgressView(value: progress)
+                .tint(Color(red: 0.13, green: 0.47, blue: 1))
+                .accessibilityIdentifier("player-progress")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
-                    control("play.fill", "player-play") { if player.rate == 0 { player.play() } else { player.pause() } }
+                    control("play.fill", "player-play") { togglePlay() }
                     control("backward.end.fill", "player-prev") { zap(-1) }
                     control("forward.end.fill", "player-next") { zap(1) }
                     control("list.bullet", "player-audio") { cycleAudio() }
@@ -93,14 +128,17 @@ struct PlayerView: View {
                     control("aspectratio", "player-aspect") { aspect = aspect == "fit" ? "fill" : "fit" }
                     control("lock", "player-lock") { locked = true }
                     control("moon", "player-sleep") { armSleep() }
+                    control("pip", "player-pip") { pip?.startPictureInPicture() }
                     AirPlayButton().frame(width: 42, height: 42).accessibilityIdentifier("player-airplay")
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 4)
             }
-            .padding(.bottom, 16)
         }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 18)
+        .padding(.top, 10)
         .foregroundStyle(.white)
-        .background(Color.black.opacity(0.45))
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
     }
 
     private func control(_ icon: String, _ id: String, action: @escaping () -> Void) -> some View {
@@ -113,7 +151,7 @@ struct PlayerView: View {
     }
 
     private var engineName: String {
-        needsSecondEngine(url) ? "AVPlayer → запасной движок" : "AVPlayer"
+        useVlc ? "VLC" : "AVPlayer"
     }
 
     private func start() {
@@ -121,11 +159,39 @@ struct PlayerView: View {
         guard let media = URL(string: url) else { status = "Нет ссылки на поток"; return }
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
+        if needsSecondEngine(url) && VlcEngine.available {
+            useVlc = true
+            player.pause()
+            publishNowPlaying()
+            return
+        }
+        useVlc = false
+        vlc.stop()
         let item = AVPlayerItem(url: media)
         player.replaceCurrentItem(with: item)
         player.play()
         publishNowPlaying()
         observe(item)
+    }
+
+    private func togglePlay() {
+        if useVlc { vlc.toggle(); return }
+        if player.rate == 0 { player.play() } else { player.pause() }
+    }
+
+    private func tick() {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        clock = formatter.string(from: Date())
+        if let item = player.currentItem, item.duration.seconds.isFinite, item.duration.seconds > 0 {
+            progress = min(1, max(0, player.currentTime().seconds / item.duration.seconds))
+        } else if isLive {
+            progress = 0.7
+        }
+        Task {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if ticking { tick() }
+        }
     }
 
     private func observe(_ item: AVPlayerItem) {
@@ -135,6 +201,10 @@ struct PlayerView: View {
                 if retries < 2 {
                     retries += 1
                     start()
+                } else if VlcEngine.available {
+                    useVlc = true
+                    player.pause()
+                    status = ""
                 } else {
                     status = item.error?.localizedDescription ?? "Поток не открылся"
                 }
@@ -151,6 +221,7 @@ struct PlayerView: View {
     }
 
     private func cycleAudio() {
+        if useVlc { vlc.cycleAudio(); return }
         guard let item = player.currentItem, let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible) else { return }
         let current = item.currentMediaSelection.selectedMediaOption(in: group)
         let options = group.options
@@ -162,6 +233,7 @@ struct PlayerView: View {
     }
 
     private func cycleSubs() {
+        if useVlc { vlc.cycleSubs(); return }
         guard let item = player.currentItem, let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible) else { return }
         let current = item.currentMediaSelection.selectedMediaOption(in: group)
         if let current, let i = group.options.firstIndex(of: current), i + 1 < group.options.count {
@@ -198,23 +270,28 @@ func needsSecondEngine(_ url: String) -> Bool {
     return lower.contains(".ts") || lower.contains(".mkv") || lower.contains(".avi") || lower.hasSuffix(".mpeg")
 }
 
-struct VideoSurface: UIViewControllerRepresentable {
+final class PlayerLayerView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
+
+struct PlayerLayerSurface: UIViewRepresentable {
     let player: AVPlayer
     let fill: Bool
+    var onReady: (PlayerLayerView) -> Void
 
-    func makeUIViewController(context: Context) -> AVPlayerViewController {
-        let vc = AVPlayerViewController()
-        vc.player = player
-        vc.showsPlaybackControls = false
-        vc.allowsPictureInPicturePlayback = true
-        vc.canStartPictureInPictureAutomaticallyFromInline = true
-        vc.videoGravity = fill ? .resizeAspectFill : .resizeAspect
-        return vc
+    func makeUIView(context: Context) -> PlayerLayerView {
+        let view = PlayerLayerView()
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        view.backgroundColor = .black
+        DispatchQueue.main.async { onReady(view) }
+        return view
     }
 
-    func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {
-        vc.player = player
-        vc.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+    func updateUIView(_ view: PlayerLayerView, context: Context) {
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
     }
 }
 

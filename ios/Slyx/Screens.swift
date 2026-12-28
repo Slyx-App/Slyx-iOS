@@ -221,7 +221,7 @@ struct GuideView: View {
     private var rows: [(channel: ChannelItem, items: [ProgrammeItem])] {
         let start = Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double(dayOffset) * 86400).timeIntervalSince1970
         let end = start + 86400
-        return store.visibleChannels().prefix(40).compactMap { channel in
+        return store.visibleChannels().compactMap { channel in
             let items = store.programmes.filter { $0.channelId == channel.id && $0.stop > start && $0.start < end }
             return items.isEmpty ? nil : (channel, items)
         }
@@ -296,19 +296,50 @@ struct LibraryView: View {
         }
         .background(store.palette.bg)
         .sheet(item: $opened) { item in
+            SeriesDetail(item: item, series: series)
+                .environmentObject(store)
+        }
+    }
+}
+
+struct SeriesDetail: View {
+    @EnvironmentObject var store: AppStore
+    let item: MovieItem
+    let series: Bool
+
+    var body: some View {
+        ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text(item.name).font(.title.bold())
                 Text(item.plot.isEmpty ? item.group : item.plot)
-                Button(store.t("continue")) { store.playingMovie = item }
-                    .accessibilityIdentifier("play-movie")
-                Button(store.t("watched")) { store.markWatched(item) }
-                if series {
-                    Button(store.t("next")) { store.playingMovie = item }
+                if !series {
+                    Button(store.t("continue")) { store.playingMovie = item }
+                        .accessibilityIdentifier("play-movie")
                 }
-                Spacer()
+                Button(store.t("watched")) { store.markWatched(item) }
+                    .accessibilityIdentifier("mark-watched")
+                if series {
+                    let list = store.episodes(for: item.id)
+                    if list.isEmpty {
+                        Text(store.t("empty")).foregroundStyle(.secondary)
+                    }
+                    ForEach(list) { episode in
+                        Button("S\(episode.season)E\(episode.number) \(episode.title)") {
+                            store.playingMovie = MovieItem(id: episode.id, name: episode.title, group: item.group, url: episode.url, poster: item.poster, plot: item.plot, series: false, watched: false, position: 0)
+                        }
+                        .accessibilityIdentifier("episode-\(episode.id)")
+                    }
+                    if let next = list.first {
+                        Button(store.t("next")) {
+                            store.playingMovie = MovieItem(id: next.id, name: next.title, group: item.group, url: next.url, poster: item.poster, plot: "", series: false, watched: false, position: 0)
+                        }
+                        .accessibilityIdentifier("next-episode")
+                    }
+                }
             }
             .padding()
         }
+        .task { if series { await store.loadSeries(item) } }
     }
 }
 

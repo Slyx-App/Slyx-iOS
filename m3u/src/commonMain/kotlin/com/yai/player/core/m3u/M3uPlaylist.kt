@@ -56,7 +56,7 @@ internal class M3uPlaylistBuilder {
         val logo = entry.attributes["tvg-logo"]?.takeIf { it.isNotBlank() } ?: entry.attributes["logo"]?.takeIf { it.isNotBlank() }
         when (classification.kind) {
             ContentKind.LIVE -> channels += Channel(
-                id = "m3u:" + hash(entry.url),
+                id = "m3u:" + hash(entry.name + "\n" + entry.url),
                 name = entry.name,
                 number = (entry.attributes["tvg-chno"] ?: entry.attributes["channel-number"] ?: entry.attributes["ch-number"])
                     ?.trim()?.toIntOrNull(),
@@ -73,7 +73,7 @@ internal class M3uPlaylistBuilder {
                 adult = entry.attributes["parent-code"] != null || entry.attributes["adult"] == "1",
             )
             ContentKind.MOVIE -> movies += Movie(
-                id = "m3u:" + hash(entry.url),
+                id = "m3u:" + hash(entry.name + "\n" + entry.url),
                 name = entry.name,
                 categoryId = categoryId,
                 group = entry.group,

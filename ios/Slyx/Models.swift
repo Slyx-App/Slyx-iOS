@@ -49,6 +49,15 @@ struct MovieItem: Codable, Identifiable, Hashable {
     var position: Double
 }
 
+struct EpisodeItem: Codable, Identifiable, Hashable {
+    var id: String
+    var seriesId: String
+    var season: Int
+    var number: Int
+    var title: String
+    var url: String
+}
+
 struct ProgrammeItem: Codable, Identifiable, Hashable {
     var id: String
     var channelId: String

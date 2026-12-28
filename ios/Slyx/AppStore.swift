@@ -34,6 +34,8 @@ final class AppStore: ObservableObject {
     @Published var catchupTitle: String?
     @Published var pendingLocked: ChannelItem?
     @Published var lockedGroups: [String] = []
+    @Published var episodes: [String: [EpisodeItem]] = [:]
+    @Published var catalogReady = false
 
     private var channelMap: [String: [ChannelItem]] = [:]
     private var movieMap: [String: [MovieItem]] = [:]
@@ -41,7 +43,7 @@ final class AppStore: ObservableObject {
     private let catalog = CatalogStore()
 
     init() {
-        load()
+        loadSettings()
         startRefreshLoop()
         if profiles.isEmpty {
             profiles = [
@@ -50,6 +52,7 @@ final class AppStore: ObservableObject {
             ]
             save()
         }
+        Task { await restoreCatalog() }
     }
 
     func t(_ key: String) -> String { L10n.t(key, language) }
@@ -153,6 +156,7 @@ final class AppStore: ObservableObject {
         guard let pid = currentProfile?.id else { return }
         let source = SourceRecord(id: "demo", profileId: pid, name: "Демо", kind: "m3u", url: "demo", login: "", password: "", mac: "", serial: "", model: "MAG250", enabled: true, refreshOnLaunch: false, epgUrls: [])
         let parsed = PlaylistParser.parse(Self.demoPlaylist)
+        episodes.merge(parsed.episodes) { _, new in new }
         if let idx = sources.firstIndex(where: { $0.id == "demo" && $0.profileId == pid }) { sources[idx] = source }
         else { sources.append(source) }
         channelMap[pid] = parsed.channels
@@ -208,6 +212,7 @@ final class AppStore: ObservableObject {
                 movies = loaded.movies
             }
             programmes = loaded.programmes
+            episodes.merge(loaded.episodes) { _, new in new }
             let profileId = saved.profileId
             let moviesToStore = loaded.movies
             let programmesToStore = loaded.programmes
@@ -321,7 +326,21 @@ final class AppStore: ObservableObject {
         save()
     }
 
-    private func loadSource(_ source: SourceRecord) async throws -> (channels: [ChannelItem], movies: [MovieItem], programmes: [ProgrammeItem]) {
+    func episodes(for seriesId: String) -> [EpisodeItem] {
+        episodes[seriesId] ?? []
+    }
+
+    func loadSeries(_ series: MovieItem) async {
+        guard series.series, episodes[series.id] == nil else { return }
+        guard let source = sourcesForCurrent().first(where: { $0.kind == "xtream" && $0.enabled }) else { return }
+        let base = source.url.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let auth = "username=\(enc(source.login))&password=\(enc(source.password))"
+        let id = series.id.hasPrefix("xc-s:") ? String(series.id.dropFirst(5)) : series.id
+        guard let text = try? await fetchText("\(base)/player_api.php?\(auth)&action=get_series_info&series_id=\(enc(id))") else { return }
+        episodes[series.id] = parseXtreamEpisodes(text, seriesId: series.id, base: base, login: source.login, password: source.password)
+    }
+
+    private func loadSource(_ source: SourceRecord) async throws -> (channels: [ChannelItem], movies: [MovieItem], programmes: [ProgrammeItem], episodes: [String: [EpisodeItem]]) {
         switch source.kind {
         case "xtream":
             return try await loadXtream(source)
@@ -331,23 +350,26 @@ final class AppStore: ObservableObject {
             let text = try await fetchText(source.url)
             let parsed = PlaylistParser.parse(text)
             var programmes: [ProgrammeItem] = []
-            for epg in parsed.epg.prefix(2) {
+            let epgUrls = Array(Set(parsed.epg + source.epgUrls))
+            for epg in epgUrls {
                 if let xml = try? await fetchText(epg) {
                     programmes.append(contentsOf: parseXmltv(xml, channels: parsed.channels))
                 }
             }
-            return (parsed.channels, parsed.movies, programmes)
+            return (parsed.channels, parsed.movies, programmes, parsed.episodes)
         }
     }
 
-    private func loadXtream(_ source: SourceRecord) async throws -> (channels: [ChannelItem], movies: [MovieItem], programmes: [ProgrammeItem]) {
+    private func loadXtream(_ source: SourceRecord) async throws -> (channels: [ChannelItem], movies: [MovieItem], programmes: [ProgrammeItem], episodes: [String: [EpisodeItem]]) {
         let base = source.url.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let auth = "username=\(enc(source.login))&password=\(enc(source.password))"
         let liveText = try await fetchText("\(base)/player_api.php?\(auth)&action=get_live_streams")
         let vodText = try await fetchText("\(base)/player_api.php?\(auth)&action=get_vod_streams")
+        let seriesText = (try? await fetchText("\(base)/player_api.php?\(auth)&action=get_series")) ?? ""
         let live = jsonArray(liveText)
         let vod = jsonArray(vodText)
-        if live.isEmpty && vod.isEmpty { throw URLError(.cannotParseResponse) }
+        let series = jsonArray(seriesText)
+        if live.isEmpty && vod.isEmpty && series.isEmpty { throw URLError(.cannotParseResponse) }
         let channels = live.compactMap { row -> ChannelItem? in
             guard let id = string(row["stream_id"]), let name = string(row["name"]) else { return nil }
             let url = "\(base)/live/\(enc(source.login))/\(enc(source.password))/\(id).m3u8"
@@ -357,13 +379,21 @@ final class AppStore: ObservableObject {
             guard let id = string(row["stream_id"]), let name = string(row["name"]) else { return nil }
             let ext = string(row["container_extension"]) ?? "mp4"
             let url = "\(base)/movie/\(enc(source.login))/\(enc(source.password))/\(id).\(ext)"
-            return MovieItem(id: "xc:\(id)", name: name, group: string(row["category_id"]) ?? "Фильмы", url: url, poster: string(row["stream_icon"]) ?? "", plot: "", series: false, watched: false, position: 0)
+            return MovieItem(id: "xc:\(id)", name: name, group: string(row["category_id"]) ?? "Фильмы", url: url, poster: string(row["stream_icon"]) ?? "", plot: string(row["plot"]) ?? "", series: false, watched: false, position: 0)
         }
-        return (channels, movies, [])
+        let shows = series.compactMap { row -> MovieItem? in
+            guard let id = string(row["series_id"]), let name = string(row["name"]) else { return nil }
+            return MovieItem(id: "xc-s:\(id)", name: name, group: string(row["category_id"]) ?? "Сериалы", url: "", poster: string(row["cover"]) ?? "", plot: string(row["plot"]) ?? "", series: true, watched: false, position: 0)
+        }
+        var programmes: [ProgrammeItem] = []
+        if let xml = try? await fetchText("\(base)/xmltv.php?\(auth)") {
+            programmes = parseXmltv(xml, channels: channels)
+        }
+        return (channels, movies + shows, programmes, [:])
     }
 
-    private func loadStalker(_ source: SourceRecord) async throws -> (channels: [ChannelItem], movies: [MovieItem], programmes: [ProgrammeItem]) {
-        let mac = source.mac.isEmpty ? generatedMac(source.login.isEmpty ? source.url : source.login) : source.mac
+    private func loadStalker(_ source: SourceRecord) async throws -> (channels: [ChannelItem], movies: [MovieItem], programmes: [ProgrammeItem], episodes: [String: [EpisodeItem]]) {
+        let mac = source.mac.isEmpty ? PinHash.randomMac() : source.mac
         var request = URLRequest(url: URL(string: stalkerEndpoint(source.url))!)
         request.setValue("MAC=\(mac); stb_lang=ru; timezone=UTC", forHTTPHeaderField: "Cookie")
         request.setValue("Model: \(source.model); Link: WiFi", forHTTPHeaderField: "X-User-Agent")
@@ -385,7 +415,65 @@ final class AppStore: ObservableObject {
             let id = string(row["id"]) ?? name
             return ChannelItem(id: "stb:\(id)", name: name, group: string(row["tv_genre_id"]) ?? "Эфир", url: string(row["cmd"]) ?? "", logo: string(row["logo"]) ?? "", tvgId: id, catchup: true, favorite: false, hidden: false, locked: false)
         }
-        return (channels, [], [])
+        let programmes = await fetchStalkerProgrammes(mac: mac, token: token, source: source)
+        return (channels, [], programmes, [:])
+    }
+
+    private func fetchStalkerProgrammes(mac: String, token: String, source: SourceRecord) async -> [ProgrammeItem] {
+        let endpoint = stalkerEndpoint(source.url).replacingOccurrences(of: "type=stb&action=handshake&JsHttpRequest=1-xml", with: "type=itv&action=get_epg_info&period=3&JsHttpRequest=1-xml")
+        guard let url = URL(string: endpoint) else { return [] }
+        var request = URLRequest(url: url)
+        request.setValue("MAC=\(mac)", forHTTPHeaderField: "Cookie")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let (data, _) = try? await URLSession.shared.data(for: request) else { return [] }
+        return parseStalkerEpg(String(data: data, encoding: .utf8) ?? "")
+    }
+
+    private func parseStalkerEpg(_ text: String) -> [ProgrammeItem] {
+        guard let data = text.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        let js = (root["js"] as? [String: Any]) ?? root
+        let payload = (js["data"] as? [String: Any]) ?? js
+        var out: [ProgrammeItem] = []
+        for (key, value) in payload {
+            let rows = value as? [[String: Any]] ?? []
+            for row in rows {
+                let title = string(row["name"]) ?? string(row["title"]) ?? ""
+                guard !title.isEmpty else { continue }
+                let start = double(row["start_timestamp"]) ?? double(row["start"]) ?? 0
+                let stop = double(row["stop_timestamp"]) ?? double(row["end_timestamp"]) ?? (start + 3600)
+                let channel = string(row["ch_id"]) ?? key
+                out.append(ProgrammeItem(id: "stb-epg-\(channel)-\(Int(start))", channelId: "stb:\(channel)", title: title, start: start, stop: stop, detail: string(row["descr"]) ?? ""))
+            }
+        }
+        return out
+    }
+
+    private func parseXtreamEpisodes(_ text: String, seriesId: String, base: String, login: String, password: String) -> [EpisodeItem] {
+        guard let data = text.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let raw = root["episodes"] else { return [] }
+        var rows: [[String: Any]] = []
+        if let dict = raw as? [String: [[String: Any]]] {
+            rows = dict.values.flatMap { $0 }
+        } else if let list = raw as? [[String: Any]] {
+            rows = list
+        } else if let nested = raw as? [[[String: Any]]] {
+            rows = nested.flatMap { $0 }
+        }
+        return rows.enumerated().map { index, row in
+            let id = string(row["id"]) ?? "\(index)"
+            let ext = string(row["container_extension"]) ?? "mp4"
+            let url = "\(base)/series/\(enc(login))/\(enc(password))/\(id).\(ext)"
+            return EpisodeItem(
+                id: "xc-e:\(id)",
+                seriesId: seriesId,
+                season: int(row["season"]) ?? 1,
+                number: int(row["episode_num"]) ?? (index + 1),
+                title: string(row["title"]) ?? "Серия \(index + 1)",
+                url: url
+            )
+        }
     }
 
     private func fetchText(_ urlString: String) async throws -> String {
@@ -448,28 +536,11 @@ final class AppStore: ObservableObject {
         }
     }
 
-    private func load() {
+    private func loadSettings() {
         guard let data = try? Data(contentsOf: fileURL()), let snap = try? JSONDecoder().decode(AppSnapshot.self, from: data) else { return }
         profiles = snap.profiles
         sources = snap.sources
         recentMap = snap.recent
-        let storedProfiles = catalog.profilesWithCatalog()
-        if storedProfiles.isEmpty, let legacyChannels = snap.channels, let legacyMovies = snap.movies {
-            channelMap = legacyChannels
-            movieMap = legacyMovies
-            for id in Set(legacyChannels.keys).union(legacyMovies.keys) {
-                catalog.replace(profile: id, channels: legacyChannels[id] ?? [], movies: legacyMovies[id] ?? [])
-            }
-            if let legacyProgrammes = snap.programmes {
-                catalog.replaceProgrammes(legacyProgrammes, keepDays: snap.keepDays)
-            }
-        } else {
-            for id in storedProfiles {
-                channelMap[id] = catalog.channels(profile: id)
-                movieMap[id] = catalog.movies(profile: id)
-            }
-        }
-        programmes = catalog.programmes()
         language = snap.language
         theme = snap.theme
         appearance = snap.appearance
@@ -488,6 +559,38 @@ final class AppStore: ObservableObject {
         }
     }
 
+    private func restoreCatalog() async {
+        let catalog = self.catalog
+        let legacy = try? Data(contentsOf: fileURL())
+        let snap = legacy.flatMap { try? JSONDecoder().decode(AppSnapshot.self, from: $0) }
+        let loaded = await Task.detached {
+            let stored = catalog.profilesWithCatalog()
+            if stored.isEmpty, let snap, let channels = snap.channels, let movies = snap.movies {
+                for id in Set(channels.keys).union(movies.keys) {
+                    catalog.replace(profile: id, channels: channels[id] ?? [], movies: movies[id] ?? [])
+                }
+                if let programmes = snap.programmes {
+                    catalog.replaceProgrammes(programmes, keepDays: snap.keepDays)
+                }
+            }
+            var channels: [String: [ChannelItem]] = [:]
+            var movies: [String: [MovieItem]] = [:]
+            for id in catalog.profilesWithCatalog() {
+                channels[id] = catalog.channels(profile: id)
+                movies[id] = catalog.movies(profile: id)
+            }
+            return (channels, movies, catalog.programmes())
+        }.value
+        channelMap = loaded.0
+        movieMap = loaded.1
+        programmes = loaded.2
+        catalogReady = true
+        if let id = currentProfile?.id {
+            channels = channelMap[id] ?? []
+            movies = movieMap[id] ?? []
+        }
+    }
+
     private func fileURL() -> URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -496,13 +599,6 @@ final class AppStore: ObservableObject {
 }
 
 private func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? s }
-
-private func generatedMac(_ seed: String) -> String {
-    var hash: UInt64 = 1469598103934665603
-    for b in seed.lowercased().utf8 { hash ^= UInt64(b); hash = hash &* 1099511628211 }
-    let a = Int((hash >> 16) & 0xFF), b = Int((hash >> 8) & 0xFF), c = Int(hash & 0xFF)
-    return String(format: "00:1A:79:%02X:%02X:%02X", a, b, c)
-}
 
 private func stalkerEndpoint(_ portal: String) -> String {
     var url = portal.trimmingCharacters(in: .whitespaces)
@@ -529,6 +625,20 @@ private func jsonArray(_ text: String) -> [[String: Any]] {
 private func string(_ any: Any?) -> String? {
     if let s = any as? String { return s }
     if let n = any as? NSNumber { return n.stringValue }
+    return nil
+}
+
+private func int(_ any: Any?) -> Int? {
+    if let n = any as? Int { return n }
+    if let n = any as? NSNumber { return n.intValue }
+    if let s = any as? String { return Int(s) }
+    return nil
+}
+
+private func double(_ any: Any?) -> Double? {
+    if let n = any as? Double { return n }
+    if let n = any as? NSNumber { return n.doubleValue }
+    if let s = any as? String { return Double(s) }
     return nil
 }
 

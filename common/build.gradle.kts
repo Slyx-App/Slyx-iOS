@@ -10,5 +10,6 @@ dependencies {
     if (System.getProperty("os.name").orEmpty().contains("Mac", ignoreCase = true)) {
         "iosArm64MainApi"("io.ktor:ktor-client-darwin:2.3.12")
         "iosSimulatorArm64MainApi"("io.ktor:ktor-client-darwin:2.3.12")
+        "iosX64MainApi"("io.ktor:ktor-client-darwin:2.3.12")
     }
 }

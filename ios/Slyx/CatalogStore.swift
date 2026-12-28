@@ -3,7 +3,7 @@ import Foundation
 import SQLite3
 
 /// Локальный каталог. Запись идёт пачками в фоне, чтобы большой плейлист не держал главный поток.
-final class CatalogStore {
+final class CatalogStore: @unchecked Sendable {
     private var db: OpaquePointer?
     private let queue = DispatchQueue(label: "app.slyx.catalog")
 

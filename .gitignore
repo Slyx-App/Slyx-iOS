@@ -6,3 +6,7 @@ build/
 local.properties
 app/src/main/jniLibs/
 .kotlin/
+ios/Vendor/
+ios/Slyx.xcodeproj/
+ios/*.ipa
+Payload/

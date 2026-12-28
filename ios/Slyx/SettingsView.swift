@@ -51,6 +51,9 @@ struct SettingsView: View {
                 Section(store.t("guide")) {
                     Toggle(store.t("wifi"), isOn: $store.wifiOnly).accessibilityIdentifier("settings-wifi")
                     Stepper("\(store.t("days")): \(store.keepDays)", value: $store.keepDays, in: 1...14)
+                        .accessibilityIdentifier("settings-days")
+                    Stepper("Обновлять каждые \(store.refreshHours) ч", value: $store.refreshHours, in: 1...24)
+                        .accessibilityIdentifier("settings-refresh-hours")
                 }
                 Section(store.t("parental")) {
                     SecureField(store.t("pin"), text: $store.parentalPin).accessibilityIdentifier("settings-pin")
@@ -99,7 +102,7 @@ struct SettingsView: View {
             }
             .navigationTitle(store.t("settings"))
             .onDisappear { store.persistSettings() }
-            .toolbar { Button(store.t("cancel")) { dismiss() } }
+            .toolbar { Button(store.t("cancel")) { dismiss() }.accessibilityIdentifier("settings-close") }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 if case .success(let url) = result, let data = try? Data(contentsOf: url) {
                     store.importSources(data)

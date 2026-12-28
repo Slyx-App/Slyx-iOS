@@ -1,4 +1,5 @@
 // Copyright (C) 2026 YAi. All rights reserved.
+import Network
 import XCTest
 
 final class SlyxUITests: XCTestCase {
@@ -32,6 +33,40 @@ final class SlyxUITests: XCTestCase {
         add.tap()
         XCTAssertTrue(app.textFields["source-url"].waitForExistence(timeout: 5))
         attach(app, name: "source-editor")
+    }
+
+    func testAddCheckSaveChannelsPlayback() throws {
+        let server = try FixtureServer()
+        defer { server.stop() }
+        let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset"]
+        app.launch()
+        XCTAssertTrue(app.buttons["profile-guest"].waitForExistence(timeout: 8))
+        app.buttons["profile-guest"].tap()
+        app.buttons["home-settings"].tap()
+        app.buttons["settings-sources"].tap()
+        app.buttons["add-source"].tap()
+        let name = app.textFields["source-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Проверка")
+        let url = app.textFields["source-url"]
+        url.tap()
+        url.typeText(server.playlistURL)
+        app.swipeUp()
+        app.buttons["source-check"].tap()
+        XCTAssertTrue(app.staticTexts["OK"].waitForExistence(timeout: 12))
+        app.buttons["source-save"].tap()
+        XCTAssertTrue(app.buttons["add-source"].waitForExistence(timeout: 12))
+        app.buttons["settings-close"].tap()
+        app.buttons["tab-live"].tap()
+        let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-'")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 8))
+        channel.tap()
+        XCTAssertTrue(app.buttons["player-play"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["player-close"].exists)
+        attach(app, name: "playlist-path")
+        app.buttons["player-close"].tap()
     }
 
     func testDemoPlaylistOpensChannel() {
@@ -81,4 +116,42 @@ final class SlyxUITests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
     }
+}
+
+/// Локальный выдуманный плейлист. Наружу не ходит, чужих названий каналов нет.
+final class FixtureServer {
+    private let listener: NWListener
+    private(set) var playlistURL = ""
+    private let body = """
+    #EXTM3U
+    #EXTINF:-1 group-title="Эфир",Проверочный эфир
+    https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+    """
+
+    init() throws {
+        listener = try NWListener(using: .tcp, on: .any)
+        let ready = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { [weak self] state in
+            if case .ready = state, let port = self?.listener.port {
+                self?.playlistURL = "http://127.0.0.1:\(port.rawValue)/list.m3u"
+                ready.signal()
+            }
+        }
+        listener.newConnectionHandler = { [body] connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { _, _, _, _ in
+                let payload = body.data(using: .utf8) ?? Data()
+                var header = "HTTP/1.1 200 OK\r\nContent-Type: audio/x-mpegurl\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n\r\n"
+                var data = Data(header.utf8)
+                data.append(payload)
+                connection.send(content: data, completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        listener.start(queue: .global())
+        if ready.wait(timeout: .now() + 5) == .timedOut || playlistURL.isEmpty {
+            throw NSError(domain: "FixtureServer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Локальный плейлист не поднялся"])
+        }
+    }
+
+    func stop() { listener.cancel() }
 }
