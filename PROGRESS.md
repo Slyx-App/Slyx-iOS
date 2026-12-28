@@ -13,7 +13,7 @@
 | 1.2 Цели iosArm64 / iosSimulatorArm64 | не проверено | Цели объявлены, модуль `shared` собирает статический `SlyxCore`. На этой Linux-машине Apple-цели не компилируются; `:shared:compileKotlinJvm` и `jvmTest` зелёные. Сборка фреймворка — в ios.yml. |
 | 1.3 Проект ios/ | не проверено | SwiftUI, обоснование в reports/ui-choice.md. На Linux Xcode нет, сборка приложения не запускалась. |
 | 1.2 Цели iosArm64 / iosSimulatorArm64 | в работе | На macos-15 `jvmTest` прошёл. Сборка фреймворка упала: в commonMain были JVM-методы `putIfAbsent` и `String(CharArray)`. Они заменены. Повторная линковка ещё не получена. |
-| 1.4 .github/workflows/ios.yml | в работе | macos-15 один раз дошёл до линковки фреймворка. Следующий прогон 2511ea7 отменён: runner не выдан. Переключаю на macos-26. Приложение ещё не собиралось. |
+| 1.4 .github/workflows/ios.yml | в работе | arm64 runner не выдан на macos-latest, macos-15 и macos-26: «The job was not acquired by Runner of type hosted even after multiple attempts». Пробую macos-15-intel. Приложение ещё не собиралось. Последняя удачная часть: на macos-15 прошёл jvmTest, линковка фреймворка тогда упала на putIfAbsent; исправление уже в main, повторно не проверено. |
 | 2.1 Экран «Кто смотрит?» | не начато | |
 | 2.2 Добавление плейлиста | не начато | |
 | 2.3 Проверка и управление источниками | не начато | |

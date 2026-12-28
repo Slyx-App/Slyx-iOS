@@ -8,9 +8,9 @@ on:
 
 jobs:
   ios:
-    # macos-latest и macos-15 периодически не выдают runner:
+    # arm64-метки macos-latest, macos-15 и macos-26 несколько раз не выдали runner:
     # «The job was not acquired by Runner of type hosted even after multiple attempts».
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
