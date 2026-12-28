@@ -107,7 +107,7 @@ internal class M3uPlaylistBuilder {
 
     fun build(stats: M3uStats): M3uPlaylist {
         val series = seriesOrder.values.map { draft ->
-            val seasons = draft.episodes.groupBy { it.season }.toSortedMap().map { (number, episodes) ->
+            val seasons = draft.episodes.groupBy { it.season }.entries.sortedBy { it.key }.map { (number, episodes) ->
                 Season(number = number, name = null, episodes = episodes.sortedBy { it.number })
             }
             Series(

@@ -28,6 +28,7 @@ import com.yai.player.core.model.ProtocolException
 import com.yai.player.core.model.Season
 import com.yai.player.core.model.Series
 import com.yai.player.core.model.SourceClient
+import kotlin.concurrent.Volatile
 import com.yai.player.core.model.StreamHeaders
 import com.yai.player.core.model.StreamLink
 import com.yai.player.core.model.StreamRequest
@@ -280,7 +281,7 @@ class XtreamClient(
                 )
             }
         }
-        val seasons = episodes.groupBy { it.season }.toSortedMap().map { (number, list) ->
+        val seasons = episodes.groupBy { it.season }.entries.sortedBy { it.key }.map { (number, list) ->
             Season(number = number, name = seasonNames[number], episodes = list.sortedBy { it.number })
         }
         return series.copy(

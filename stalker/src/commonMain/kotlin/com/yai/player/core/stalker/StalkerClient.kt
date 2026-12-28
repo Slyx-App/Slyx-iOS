@@ -22,6 +22,7 @@ import com.yai.player.core.model.Programme
 import com.yai.player.core.model.Season
 import com.yai.player.core.model.Series
 import com.yai.player.core.model.SourceClient
+import kotlin.concurrent.Volatile
 import com.yai.player.core.model.SourceException
 import com.yai.player.core.model.StalkerSource
 import com.yai.player.core.model.StreamHeaders

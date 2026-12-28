@@ -13,6 +13,7 @@ import com.yai.player.core.model.Programme
 import com.yai.player.core.model.ProtocolException
 import com.yai.player.core.model.Series
 import com.yai.player.core.model.SourceClient
+import kotlin.concurrent.Volatile
 import com.yai.player.core.model.StreamLink
 import com.yai.player.core.model.StreamRequest
 import com.yai.player.core.model.UnsupportedSourceOperation

@@ -1,20 +1,17 @@
 // Copyright (C) 2026 YAi. All rights reserved.
 package com.yai.player.core.xmltv
 
-import kotlin.concurrent.AtomicInt
+import platform.Foundation.NSLock
 
-@OptIn(kotlin.concurrent.ExperimentalStdlibApi::class)
 internal actual class SyncLock {
-    private val flag = AtomicInt(0)
+    private val lock = NSLock()
 
     actual fun <T> withLock(block: () -> T): T {
-        while (!flag.compareAndSet(0, 1)) {
-            // короткая критическая секция хранилища телепрограммы
-        }
+        lock.lock()
         try {
             return block()
         } finally {
-            flag.value = 0
+            lock.unlock()
         }
     }
 }

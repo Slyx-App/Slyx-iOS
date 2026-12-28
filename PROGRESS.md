@@ -12,8 +12,8 @@
 | 1.1 Ядро в commonMain | готово | `./gradlew jvmTest` зелёный. Сеть — Ktor, даты — kotlinx-datetime, gzip/хеши/кодировки — свой код и expect/actual. OkHttp остался только в тестах (MockWebServer). |
 | 1.2 Цели iosArm64 / iosSimulatorArm64 | не проверено | Цели объявлены, модуль `shared` собирает статический `SlyxCore`. На этой Linux-машине Apple-цели не компилируются; `:shared:compileKotlinJvm` и `jvmTest` зелёные. Сборка фреймворка — в ios.yml. |
 | 1.3 Проект ios/ | не проверено | SwiftUI, обоснование в reports/ui-choice.md. На Linux Xcode нет, сборка приложения не запускалась. |
-| 1.2 Цели iosArm64 / iosSimulatorArm64 | в работе | На macos-15 `jvmTest` прошёл. Сборка фреймворка упала: в commonMain были JVM-методы `putIfAbsent` и `String(CharArray)`. Они заменены. Повторная линковка ещё не получена. |
-| 1.4 .github/workflows/ios.yml | в работе | arm64 runner не выдан на macos-latest, macos-15 и macos-26: «The job was not acquired by Runner of type hosted even after multiple attempts». Пробую macos-15-intel. Приложение ещё не собиралось. Последняя удачная часть: на macos-15 прошёл jvmTest, линковка фреймворка тогда упала на putIfAbsent; исправление уже в main, повторно не проверено. |
+| 1.2 Цели iosArm64 / iosSimulatorArm64 | в работе | На macos-15-intel `jvmTest` прошёл. Линковка упала на `toSortedMap`, `@Volatile` без импорта, `StringBuilder.delete`, устаревший `append(CharArray)` и `SyncLock.ios.kt`. Исправления в коде, повторная сборка ещё не получена. |
+| 1.4 .github/workflows/ios.yml | в работе | Runner macos-15-intel получил машину. Прогон 52200359056: тесты ядра зелёные, фреймворк красный. Приложение ещё не собиралось. |
 | 2.1 Экран «Кто смотрит?» | не начато | |
 | 2.2 Добавление плейлиста | не начато | |
 | 2.3 Проверка и управление источниками | не начато | |

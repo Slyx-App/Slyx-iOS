@@ -13,6 +13,7 @@ import com.yai.player.core.model.AuthException
 import com.yai.player.core.model.HttpStatusException
 import com.yai.player.core.model.ProtocolException
 import com.yai.player.core.model.SourceException
+import kotlin.concurrent.Volatile
 import com.yai.player.core.model.StalkerSource
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

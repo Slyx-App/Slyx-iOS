@@ -103,7 +103,7 @@ internal class XmlScanner(private val reader: CharInput) {
             // быстрый проход по буферу до ближайшего '<'
             val start = position
             while (position < limit && buffer[position] != '<') position++
-            builder.append(buffer, start, position - start)
+            builder.appendRange(buffer, start, position)
             if (position < limit) return
         }
     }
@@ -211,7 +211,11 @@ internal class XmlScanner(private val reader: CharInput) {
                 return
             }
             // пропускаемое содержимое не копим: достаточно хвоста длиной с признак конца
-            if (out == null && sink.length > 1024) sink.delete(0, sink.length - terminator.length)
+            if (out == null && sink.length > 1024) {
+                val tail = sink.substring(sink.length - terminator.length)
+                sink.setLength(0)
+                sink.append(tail)
+            }
         }
     }
 
