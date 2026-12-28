@@ -20,6 +20,13 @@ final class CatalogStore: @unchecked Sendable {
             PRIMARY KEY (profile, id)
         );
         """)
+        var columns: OpaquePointer?
+        if sqlite3_prepare_v2(db, "SELECT archiveKind FROM channels LIMIT 0;", -1, &columns, nil) != SQLITE_OK {
+            exec("ALTER TABLE channels ADD COLUMN archiveKind TEXT;")
+            exec("ALTER TABLE channels ADD COLUMN archiveTemplate TEXT;")
+            exec("ALTER TABLE channels ADD COLUMN archiveDays INTEGER;")
+        }
+        sqlite3_finalize(columns)
         exec("""
         CREATE TABLE IF NOT EXISTS movies (
             profile TEXT, id TEXT, name TEXT, grp TEXT, url TEXT, poster TEXT, plot TEXT,
@@ -113,7 +120,7 @@ final class CatalogStore: @unchecked Sendable {
 
     private func insertChannels(_ profile: String, _ items: [ChannelItem]) {
         var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO channels VALUES (?,?,?,?,?,?,?,?,?,?,?);", -1, &stmt, nil)
+        sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO channels VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?);", -1, &stmt, nil)
         for (index, item) in items.enumerated() {
             bind(stmt, 1, profile)
             bind(stmt, 2, item.id)
@@ -126,6 +133,9 @@ final class CatalogStore: @unchecked Sendable {
             sqlite3_bind_int(stmt, 9, item.favorite ? 1 : 0)
             sqlite3_bind_int(stmt, 10, item.hidden ? 1 : 0)
             sqlite3_bind_int(stmt, 11, item.locked ? 1 : 0)
+            bind(stmt, 12, item.archiveKind ?? "")
+            bind(stmt, 13, item.archiveTemplate ?? "")
+            sqlite3_bind_int(stmt, 14, Int32(clamping: item.archiveDays ?? 0))
             sqlite3_step(stmt)
             sqlite3_reset(stmt)
             if index % 500 == 499 { /* пачка уже внутри одной транзакции */ }
@@ -171,7 +181,7 @@ final class CatalogStore: @unchecked Sendable {
 
     private func readChannels(_ profile: String) -> [ChannelItem] {
         var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, "SELECT id, name, grp, url, logo, tvg, catchup, favorite, hidden, locked FROM channels WHERE profile = ?;", -1, &stmt, nil)
+        sqlite3_prepare_v2(db, "SELECT id, name, grp, url, logo, tvg, catchup, favorite, hidden, locked, archiveKind, archiveTemplate, archiveDays FROM channels WHERE profile = ?;", -1, &stmt, nil)
         bind(stmt, 1, profile)
         var out: [ChannelItem] = []
         out.reserveCapacity(1024)
@@ -182,7 +192,8 @@ final class CatalogStore: @unchecked Sendable {
                 catchup: sqlite3_column_int(stmt, 6) == 1,
                 favorite: sqlite3_column_int(stmt, 7) == 1,
                 hidden: sqlite3_column_int(stmt, 8) == 1,
-                locked: sqlite3_column_int(stmt, 9) == 1
+                locked: sqlite3_column_int(stmt, 9) == 1,
+                archiveKind: text(stmt, 10), archiveTemplate: text(stmt, 11), archiveDays: Int(sqlite3_column_int(stmt, 12))
             ))
         }
         sqlite3_finalize(stmt)

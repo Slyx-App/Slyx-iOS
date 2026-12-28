@@ -183,6 +183,7 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 8))
         app.buttons["player-close"].tap()
         show.tap()
+        XCTAssertTrue(app.buttons["resume-episode"].waitForExistence(timeout: 8))
         app.buttons["next-episode"].tap()
         XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'S1E2 '")).firstMatch.exists)
@@ -237,23 +238,92 @@ final class SlyxUITests: XCTestCase {
     func testSettingsPages() {
         let app = startDemo()
         app.buttons["home-settings"].tap()
-        for key in ["quick", "theme", "player", "guide", "language", "parental", "local", "log", "about"] {
+        for key in ["quick", "start", "theme", "layout", "player", "audio", "guide", "language", "parental", "local", "export", "log", "about"] {
             let item = app.buttons["settings-" + key]
             if !item.isHittable { app.swipeUp() }
             XCTAssertTrue(item.waitForExistence(timeout: 8), key)
             item.tap()
             attach(app, name: "settings-" + key)
             if key == "guide" {
-                app.switches["settings-wifi"].tap()
-                app.switches["settings-wifi"].tap()
+                toggleTwice(app.switches["settings-wifi"])
+                XCTAssertTrue(app.descendants(matching: .any)["guide-mode"].exists)
+                app.buttons["guide-coverage"].tap()
+                attach(app, name: "coverage")
+                app.navigationBars.buttons.firstMatch.tap()
             }
             if key == "player" {
-                app.switches["settings-preview"].tap()
-                app.switches["settings-preview"].tap()
+                toggleTwice(app.switches["settings-preview"])
+                XCTAssertTrue(app.descendants(matching: .any)["settings-engine"].exists)
             }
+            if key == "export" {
+                app.buttons["settings-export"].tap()
+                XCTAssertTrue(app.descendants(matching: .any)["settings-share"].waitForExistence(timeout: 10))
+                XCTAssertTrue(app.buttons["settings-import"].isEnabled)
+            }
+            if key == "local" { XCTAssertTrue(app.buttons["local-import"].isEnabled) }
             app.navigationBars.buttons.firstMatch.tap()
         }
         app.buttons["settings-close"].tap()
+    }
+
+    private func toggleTwice(_ control: XCUIElement) {
+        let before = control.value as? String
+        let hit = control.coordinate(withNormalizedOffset: CGVector(dx: 0.94,dy: 0.5))
+        hit.tap()
+        XCTAssertNotEqual(control.value as? String, before)
+        hit.tap()
+        XCTAssertEqual(control.value as? String, before)
+    }
+
+    func testVizoAndLite() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset"]
+        app.launch()
+        app.buttons["look-vizo"].tap()
+        app.buttons["profile-guest"].tap()
+        app.buttons["load-demo"].tap()
+        XCTAssertTrue(app.buttons["home-banner"].waitForExistence(timeout: 20))
+        app.buttons["tab-live"].tap()
+        XCTAssertTrue(app.textFields["live-search"].waitForExistence(timeout: 6))
+        attach(app, name: "vizo-live")
+        app.buttons["open-live-settings"].tap()
+        app.buttons["settings-quick"].tap()
+        app.segmentedControls["quick-mode"].buttons.element(boundBy: 1).tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        attach(app, name: "lite-settings")
+        app.buttons["settings-close"].tap()
+        XCTAssertFalse(app.buttons["tab-movies"].exists)
+        attach(app, name: "lite-live")
+        app.buttons["tab-guide"].tap()
+        XCTAssertTrue(app.buttons["guide-prev"].waitForExistence(timeout: 6))
+        attach(app, name: "lite-guide")
+        app.buttons["lite-settings"].tap()
+        XCTAssertTrue(app.textFields["settings-search"].waitForExistence(timeout: 8))
+    }
+
+    func testHomeShortcuts() {
+        let app = startDemo()
+        for id in ["quick-favorites","quick-recent","quick-sport","quick-multi"] {
+            let item = app.buttons[id]
+            if !item.isHittable { app.buttons["quick-sport"].swipeLeft() }
+            item.tap()
+            attach(app, name: id)
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        app.buttons["home-settings"].tap()
+        app.buttons["settings-parental"].tap()
+        let pin = app.secureTextFields["settings-pin"]
+        XCTAssertTrue(pin.waitForExistence(timeout: 6))
+        pin.tap()
+        let temporary = String(Int.random(in: 1000...9999))
+        pin.typeText(temporary)
+        app.buttons["settings-pin-save"].tap()
+        let current = app.secureTextFields["settings-current-pin"]
+        XCTAssertTrue(current.waitForExistence(timeout: 6))
+        current.tap()
+        current.typeText(temporary)
+        app.buttons["settings-channel-lock"].tap()
+        attach(app, name: "channel-lock")
     }
 
     func testVLCTransportStream() { verifyVideo("ts") }
@@ -284,6 +354,8 @@ final class SlyxUITests: XCTestCase {
             enable(app.switches["eq-toggle"])
             XCTAssertTrue(app.switches["eq-clarity"].waitForExistence(timeout: 6))
             enable(app.switches["eq-clarity"])
+            enable(app.switches["eq-compressor"])
+            XCTAssertTrue(app.descendants(matching: .any)["eq-profile"].exists)
             attach(app, name: "equalizer-" + ext)
         }
     }
@@ -329,16 +401,25 @@ final class SlyxUITests: XCTestCase {
         let live = app.buttons["side-live"]
         XCTAssertTrue(live.waitForExistence(timeout: 10))
         if live.exists {
+            app.buttons["load-demo"].tap()
+            XCTAssertTrue(app.buttons["home-banner"].waitForExistence(timeout: 20))
             live.tap()
             attach(app, name: "ipad-live")
             app.buttons["side-guide"].tap()
             attach(app, name: "ipad-guide")
             app.buttons["side-sources"].tap()
             attach(app, name: "ipad-sources")
+            app.buttons["add-source"].tap()
+            attach(app, name: "ipad-add")
+            app.buttons["choose-stalker"].tap()
+            XCTAssertTrue(app.textFields["source-mac"].waitForExistence(timeout: 8))
+            attach(app, name: "ipad-stalker")
         }
     }
 
     private func attach(_ app: XCUIApplication, name: String) {
+        // A successful tap may return while the navigation transition is still on screen.
+        Thread.sleep(forTimeInterval: 0.9)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

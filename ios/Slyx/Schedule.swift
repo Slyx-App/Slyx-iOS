@@ -103,7 +103,7 @@ struct CoverageView: View {
         }
         .searchable(text: $query)
         .navigationTitle(store.t("guideCoverage"))
-        .sheet(item: $editing) { source in SourceEditor(source: source) { editing = nil } }
+        .sheet(item: $editing, onDismiss: { store.clearVerification() }) { source in SourceEditor(source: source) { editing = nil } }
         .task(id: store.loading) {
             guard !store.loading else { return }
             let channels = store.visibleChannels()

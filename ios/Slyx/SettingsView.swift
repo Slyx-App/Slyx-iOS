@@ -10,8 +10,10 @@ struct SettingsView: View {
     @State private var newPin = ""
     @AppStorage("autoProfile") private var autoProfile = ""
     @AppStorage("noPreview") private var noPreview = false
+    @AppStorage("archiveOffset") private var archiveOffset = 0
     @AppStorage("guideOffset") private var guideOffset = 0
     @State private var importing = false
+    @State private var importMessage = ""
     @State private var exportURL: URL?
 
     @State private var query = ""
@@ -52,7 +54,7 @@ struct SettingsView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: store.mode == "lite" ? 280 : 148), spacing: 10)], spacing: 12) {
                         ForEach(items.indices, id: \.self) { i in
                             let item = items[i]
-                            if store.t(item.0).matchesQuery(query) { tile(item.0, item.1, i) }
+                            if store.t(item.0).matchesQuery(query) && (store.currentProfile != nil || !["sources","export","parental","guide"].contains(item.0)) { tile(item.0, item.1, i) }
                         }
                     }
                 }.padding()
@@ -66,7 +68,7 @@ struct SettingsView: View {
             if case .success(let url) = result {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                if let data = try? Data(contentsOf: url) { store.importSources(data) }
+                if let data = try? Data(contentsOf: url) { importMessage = store.importSources(data) } else { importMessage = store.t("fileError") }
             }
         }
     }
@@ -95,7 +97,7 @@ struct SettingsView: View {
                     Picker(store.t("full"), selection: $store.mode) {
                         Text(store.t("full")).tag("full")
                         Text(store.t("lite")).tag("lite")
-                    }.pickerStyle(.segmented)
+                    }.pickerStyle(.segmented).accessibilityIdentifier("quick-mode")
                     Toggle(store.t("startLive"), isOn: $startLive)
                     Toggle(store.t("reduceMotion"), isOn: $reduceMotion)
                     Toggle(store.t("preview"), isOn: Binding(get: { !noPreview }, set: { noPreview = !$0 }))
@@ -196,6 +198,7 @@ struct SettingsView: View {
                 }), displayedComponents: .hourAndMinute)
             }
             Stepper(store.t("guideShift") + " · " + String(guideOffset), value: $guideOffset, in: -720...720, step: 15)
+            Stepper(store.t("archiveShift") + " · " + String(archiveOffset), value: $archiveOffset, in: -720...720, step: 15)
             Button(store.t("refreshAll")) { Task { await store.refreshEnabled() } }.disabled(store.loading)
             if store.loading { ProgressView() }
             Button(store.t("guideClear"), role: .destructive) { store.clearGuide() }.disabled(store.programmes.isEmpty)
@@ -216,10 +219,8 @@ struct SettingsView: View {
             SecureField(store.t("pin"), text: $newPin).accessibilityIdentifier("settings-pin")
             Button(store.t("save")) { store.setParentalPin(newPin); currentPin = ""; newPin = "" }
                 .accessibilityIdentifier("settings-pin-save")
-            if !store.parentalHash.isEmpty {
-                NavigationLink(store.t("channel")) { ChannelProtection() }
+            NavigationLink(store.t("channel")) { ChannelProtection() }
                     .accessibilityIdentifier("settings-channel-lock")
-            }
             ForEach(Array(Set(store.channels.map(\.group))).sorted(), id: \.self) { group in
                 Toggle(group, isOn: Binding(
                     get: { !store.hiddenGroups.contains(group) },
@@ -250,6 +251,7 @@ struct SettingsView: View {
                 ShareLink(item: exportURL) { Text(store.t("export")) }
                     .accessibilityIdentifier("settings-share")
             }
+            if !importMessage.isEmpty { Text(importMessage) }
             Button(store.t("import")) { importing = true }.accessibilityIdentifier("settings-import")
         }
     }
@@ -275,9 +277,15 @@ struct SettingsView: View {
             if let profile = store.currentProfile, (profile.pin ?? "").isEmpty {
                 Toggle(store.t("profileAuto"), isOn: Binding(get: { autoProfile == profile.id }, set: { autoProfile = $0 ? profile.id : "" }))
             }
+            if let profile = store.currentProfile, !profile.guest {
+                NavigationLink(store.t("profileEdit")) { ProfileEditor(profile: profile) }
+                    .accessibilityIdentifier("profile-edit")
+            }
             HiddenProfiles()
-            Button(store.t("profiles")) {
+            Button(store.t("profileChange")) {
+                store.pausePreview()
                 store.currentProfile = nil
+                store.channels = []; store.movies = []; store.recent = []
                 dismiss()
             }
             .accessibilityIdentifier("settings-profiles")
@@ -303,9 +311,11 @@ private struct ChannelProtection: View {
                 Toggle(store.t("hide"), isOn: Binding(get: { item.hidden }, set: {
                     store.setProtection(item, hidden: $0, locked: item.locked)
                 }))
+                if !store.parentalHash.isEmpty {
                 Toggle(store.t("locked"), isOn: Binding(get: { item.locked }, set: {
                     store.setProtection(item, hidden: item.hidden, locked: $0)
                 }))
+                }
             }
         }
         .searchable(text: $query)
@@ -324,5 +334,34 @@ private struct HiddenProfiles: View {
                 }))
             }
         }
+    }
+}
+
+private struct ProfileEditor: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.dismiss) private var dismiss
+    let profile: Profile
+    @State private var name = ""
+    @State private var pin = ""
+    @State private var replacement = ""
+    @State private var remove = false
+    @State private var invalid = false
+
+    var body: some View {
+        Form {
+            TextField(store.t("name"), text: $name)
+            if !(profile.pin ?? "").isEmpty {
+                SecureField(store.t("currentPin"), text: $pin)
+                Toggle(store.t("pinRemove"), isOn: $remove)
+            }
+            if !remove { SecureField(store.t("pinNew"), text: $replacement) }
+            if invalid { Text(store.t("pinRejected")).foregroundStyle(.red) }
+            Button(store.t("save")) {
+                if store.editProfile(profile, current: pin, name: name, replacement: replacement, remove: remove) {
+                    dismiss()
+                } else { invalid = true; pin = "" }
+            }.accessibilityIdentifier("profile-save")
+        }.onAppear { name = profile.name }
+        .navigationTitle(store.t("profileEdit"))
     }
 }

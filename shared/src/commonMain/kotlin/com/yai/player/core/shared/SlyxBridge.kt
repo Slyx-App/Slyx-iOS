@@ -28,6 +28,13 @@ object SlyxBridge {
         return encode(playlist.channels, playlist.movies, playlist.series, playlist.header.epgUrls)
     }
 
+    fun archive(live: String, kind: String, template: String, start: Long, length: Long, now: Long): String {
+        if (start >= now || length <= 0) return ""
+        val type = CatchupType.entries.firstOrNull { it.name == kind } ?: return ""
+        return com.yai.player.core.m3u.CatchupUrlBuilder.build(live,
+            Catchup(type, source = template.ifBlank { null }), start, length, now).orEmpty()
+    }
+
     fun xmlGuide(text: String): String = try {
         val guide = buildJsonArray {
             com.yai.player.core.xmltv.XmltvParser.parse(ByteArrayInput(text.encodeToByteArray())) { p ->
@@ -110,6 +117,7 @@ object SlyxBridge {
                         put("url", JsonPrimitive(ch.url ?: ch.cmd ?: ""))
                         put("logo", JsonPrimitive(ch.logo ?: ""))
                         put("tvgId", JsonPrimitive(ch.tvgId ?: ""))
+                        put("adult", JsonPrimitive(ch.adult))
                         put("catchup", JsonPrimitive(ch.catchup != null))
                     })
                 }

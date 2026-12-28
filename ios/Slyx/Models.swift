@@ -22,6 +22,8 @@ struct SourceRecord: Codable, Identifiable, Hashable {
     var enabled: Bool
     var refreshOnLaunch: Bool
     var epgUrls: [String]
+    var excludedGroups: [String]? = nil
+    var skipAdult: Bool? = nil
 }
 
 struct ChannelItem: Codable, Identifiable, Hashable {
@@ -35,6 +37,9 @@ struct ChannelItem: Codable, Identifiable, Hashable {
     var favorite: Bool
     var hidden: Bool
     var locked: Bool
+    var archiveKind: String? = nil
+    var archiveTemplate: String? = nil
+    var archiveDays: Int? = nil
 }
 
 struct MovieItem: Codable, Identifiable, Hashable {

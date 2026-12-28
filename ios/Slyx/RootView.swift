@@ -47,7 +47,7 @@ struct RootView: View {
         .transaction { if reduceMotion { $0.disablesAnimations = true } }
         .background(store.palette.bg.ignoresSafeArea())
         .fullScreenCover(item: playback) { item in
-            PlayerView(title: item.title, url: item.url, isLive: item.live)
+            PlayerView(title: item.title, url: item.url, isLive: item.live).id(item.id)
                 .environmentObject(store)
         }
         .sheet(isPresented: $store.showSettings) {
@@ -163,7 +163,10 @@ struct WhoView: View {
         .alert(store.t("pin"), isPresented: Binding(get: { pinProfile != nil }, set: { if !$0 { pinProfile = nil } })) {
             SecureField(store.t("pin"), text: $pin)
             Button(store.t("check")) {
-                if let p = pinProfile, store.pinMatches(p, pin) { store.select(p) }
+                if let p = pinProfile {
+                    if store.pinMatches(p, pin) { store.select(p) } else { store.errorText = store.t("pinRejected") }
+                }
+                pin = ""
                 pinProfile = nil
             }
             Button(store.t("cancel"), role: .cancel) { pinProfile = nil }
@@ -197,7 +200,7 @@ struct PhoneShell: View {
                 if store.mode != "lite" {
                 tabButton("movies", "film", store.t("movies"))
                 tabButton("series", "play.rectangle", store.t("series"))
-                } else { Button { store.showSettings = true } label: { Image(systemName: "gear").frame(maxWidth: .infinity) }.accessibilityLabel(store.t("settings")) }
+                } else { Button { store.showSettings = true } label: { Image(systemName: "gear").frame(maxWidth: .infinity) }.accessibilityLabel(store.t("settings")).accessibilityIdentifier("lite-settings") }
                 tabButton("search", "magnifyingglass", store.t("search"))
             }
             .onAppear { if store.mode == "lite" || UserDefaults.standard.bool(forKey: "startLive") { tab = "live" } }

@@ -12,6 +12,18 @@ import org.junit.Test
 import java.util.UUID
 
 class BridgeTest {
+    @Test fun archiveUsesPlaylistTemplateAndCurrentTime() {
+        val batch = SlyxBridge.readBatch("""#EXTM3U
+            |#EXTINF:-1 catchup="append" catchup-days="3" catchup-source="?from={utc}&length={duration}",One
+            |https://example.invalid/live/1.m3u8""".trimMargin())
+        val channel = batch.channels.single()
+        val rule = requireNotNull(channel.catchup)
+        assertEquals(3, rule.days)
+        assertEquals("stream?from=100&length=90", SlyxBridge.archive("stream", rule.type.name, rule.source.orEmpty(), 100,90,200))
+        assertEquals("stream?utc=100&lutc=200", SlyxBridge.archive("stream", "SHIFT", "",100,90,200))
+        assertEquals("", SlyxBridge.archive("stream","SHIFT","",300,90,200))
+    }
+
     @Test fun xmlGuidePreservesTimeZoneAndEntities() {
         val raw = """<tv><programme channel="a" start="20261228090000 +0100" stop="20261228100000 +0100"><title>A &amp; B</title></programme></tv>"""
         val event = Json.parseToJsonElement(SlyxBridge.xmlGuide(raw)).jsonArray.single().jsonObject

@@ -15,6 +15,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Очистить предыдущие результаты тестов в рабочей копии
+        run: |
+          rm -rf reports/screens
+          rm -f reports/benchmark.txt reports/launch.txt
+
       - name: Тесты ядра
         run: ./gradlew jvmTest --continue
 
@@ -171,4 +176,5 @@ jobs:
             reports/benchmark.txt
             reports/launch.txt
             TestResults.xcresult
+            PadResults.xcresult
           if-no-files-found: warn

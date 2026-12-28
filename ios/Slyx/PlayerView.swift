@@ -36,6 +36,9 @@ struct PlayerView: View {
     @State private var duration = 0.0
     @State private var dragging = false
     @State private var videoReady = false
+    @State private var started = Date()
+    @State private var firstFrame: Int?
+    @AppStorage("compressor") private var compressor = false
     @State private var resumed = false
     @State private var sleepTask: Task<Void, Never>?
     @State private var mediaKey = ""
@@ -81,8 +84,20 @@ struct PlayerView: View {
         }
         .background(Color.black.ignoresSafeArea())
         .sheet(isPresented: $tone, onDismiss: {
-            if equalized && !useVlc { start() } else { vlc.applyTone() }
-        }) { ScrollView { EqualizerPanel() }.presentationDetents([.large]) }
+            if (equalized && !useVlc) || (useVlc && vlc.compression != (equalized && compressor)) {
+                saveTime()
+                start()
+            } else { vlc.applyTone() }
+        }) { ScrollView {
+            EqualizerPanel()
+            VStack(alignment: .leading, spacing: 10) {
+                Text(store.t("videoStats")).font(.headline)
+                Text(engineName)
+                let size = useVlc ? vlc.videoSize : player.currentItem?.presentationSize ?? .zero
+                if size.width > 0 { Text(store.t("videoSize") + " · " + String(Int(size.width)) + " × " + String(Int(size.height))) }
+                if let firstFrame { Text(store.t("firstFrame") + " · " + String(firstFrame)) }
+            }.frame(maxWidth: .infinity,alignment: .leading).padding()
+        }.presentationDetents([.large]) }
         .onAppear {
             if let movie = store.playingMovie { mediaKey = store.positionKey(movie.id) }
             ticking = true
@@ -171,7 +186,9 @@ struct PlayerView: View {
                     control("backward.end.fill", "player-prev") { zap(-1) }
                     control("forward.end.fill", "player-next") { zap(1) }
                     }
-                    if let movie = store.playingMovie, let index = store.queue.firstIndex(of: movie), index + 1 < store.queue.count {
+                    if let movie = store.playingMovie, store.followingEpisode(movie.id) != nil {
+                        control("forward.end.fill", "player-next") { store.nextInQueue(after: movie.id) }
+                    } else if let movie = store.playingMovie, let index = store.queue.firstIndex(of: movie), index + 1 < store.queue.count {
                         control("forward.end.fill", "player-nextTrack") { store.nextInQueue(after: movie.id) }
                     }
                     control("list.bullet", "player-audio") { cycleAudio() }
@@ -207,7 +224,7 @@ struct PlayerView: View {
                 .background(Circle().fill(LinearGradient(colors: id == "player-play" ? [.cyan,.indigo] : [.cyan.opacity(0.32),.indigo.opacity(0.36)], startPoint: .topLeading, endPoint: .bottomTrailing)))
         }
         .accessibilityIdentifier(id)
-        .accessibilityLabel(store.t(id == "player-next" ? "nextChannel" : id == "player-prev" ? "previousChannel" : String(id.dropFirst(7))))
+        .accessibilityLabel(store.t(id == "player-next" ? (isLive ? "nextChannel" : "next") : id == "player-prev" ? "previousChannel" : String(id.dropFirst(7))))
         .hoverEffect(.highlight)
     }
 
@@ -223,6 +240,8 @@ struct PlayerView: View {
     private func start() {
         status = ""
         stallSeconds = 0
+        started = Date()
+        firstFrame = nil
         videoReady = false
         manuallyPaused = false
         wasRunning = false
@@ -262,7 +281,7 @@ struct PlayerView: View {
     }
 
     private func saveTime() {
-        guard !mediaKey.isEmpty else { return }
+        guard !mediaKey.isEmpty, !useVlc || resumed else { return }
         let time = useVlc ? vlc.elapsed : player.currentTime().seconds
         if time.isFinite && time > 0 {
             UserDefaults.standard.set(progress >= 0.98 ? 0 : time, forKey: mediaKey)
@@ -271,10 +290,11 @@ struct PlayerView: View {
 
     private func tick() {
         videoReady = useVlc ? vlc.videoReady : (layerView?.playerLayer.isReadyForDisplay == true && player.currentTime().seconds > 0.2)
+        if videoReady && firstFrame == nil { firstFrame = Int(Date().timeIntervalSince(started) * 1000) }
         if useVlc && !resumed && vlc.elapsed > 0 && !mediaKey.isEmpty {
             resumed = true
             vlc.seek(UserDefaults.standard.double(forKey: mediaKey))
-        } else { saveTime() }
+        } else if !useVlc || resumed { saveTime() }
         let playingNow = useVlc ? vlc.running : player.timeControlStatus == .playing
         if playingNow { wasRunning = true; stallSeconds = 0 }
         if !isLive && !dragging {
@@ -380,8 +400,8 @@ struct PlayerView: View {
 }
 
 func needsSecondEngine(_ url: String) -> Bool {
-    let lower = url.lowercased()
-    return lower.contains(".ts") || lower.contains(".mkv") || lower.contains(".avi") || lower.hasSuffix(".mpeg")
+    guard let media = URL(string: url) else { return false }
+    return ["ts","m2ts","mkv","avi","mpeg","mpg","divx","flv","webm","wmv","ogg","opus","ac3","dts"].contains(media.pathExtension.lowercased()) || ["udp","rtsp","rtmp","rtp"].contains(media.scheme?.lowercased() ?? "")
 }
 
 final class PlayerLayerView: UIView {

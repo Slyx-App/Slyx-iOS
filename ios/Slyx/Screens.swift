@@ -324,11 +324,6 @@ struct GuideView: View {
     }
 }
 
-func archiveURL(_ base: String, start: Double, stop: Double) -> String {
-    let sep = base.contains("?") ? "&" : "?"
-    return "\(base)\(sep)utc=\(Int(start))&lutc=\(Int(stop))"
-}
-
 struct LibraryView: View {
     @EnvironmentObject var store: AppStore
     var series: Bool
@@ -397,7 +392,7 @@ struct SeriesDetail: View {
 
     private func launch(_ movie: MovieItem) {
         dismiss()
-        Task { try? await Task.sleep(nanoseconds: 450_000_000); await store.launchVideo(movie, episode: series) }
+        Task { try? await Task.sleep(nanoseconds: 450_000_000); await store.launchVideo(movie, episode: series, parent: series ? item : nil) }
     }
 
     var body: some View {
@@ -422,7 +417,6 @@ struct SeriesDetail: View {
                         Text(store.t("season") + " " + String(season)).font(.headline)
                         ForEach(list.filter { $0.season == season }) { episode in
                         Button("S\(episode.season)E\(episode.number) \(episode.title)") {
-                            UserDefaults.standard.set(episode.id, forKey: store.episodeKey(item.id))
                             launch(MovieItem(id: episode.id, name: "S\(episode.season)E\(episode.number) " + episode.title, group: item.group, url: episode.url, poster: item.poster, plot: item.plot, series: false, watched: false, position: 0))
                         }
                         .accessibilityIdentifier("episode-\(episode.id)")
@@ -430,9 +424,16 @@ struct SeriesDetail: View {
                     }
                     let last = UserDefaults.standard.string(forKey: store.episodeKey(item.id))
                     let index = list.firstIndex { $0.id == last } ?? -1
+                    if index >= 0 {
+                        let current = list[index]
+                        Button(store.t("continue") + " · " + current.title) {
+                            launch(MovieItem(id: current.id, name: "S" + String(current.season) + "E" + String(current.number) + " " + current.title,
+                                             group: item.group, url: current.url, poster: item.poster, plot: item.plot,
+                                             series: false, watched: false, position: 0))
+                        }.accessibilityIdentifier("resume-episode")
+                    }
                     if let next = list.dropFirst(index + 1).first {
                         Button(store.t("next")) {
-                            UserDefaults.standard.set(next.id, forKey: store.episodeKey(item.id))
                             launch(MovieItem(id: next.id, name: "S\(next.season)E\(next.number) " + next.title, group: item.group, url: next.url, poster: item.poster, plot: "", series: false, watched: false, position: 0))
                         }
                         .accessibilityIdentifier("next-episode")
@@ -475,6 +476,7 @@ struct SourcesView: View {
 
     var body: some View {
         List {
+            if store.currentProfile?.guest == true { Text(store.t("guestCapacity")).font(.footnote) }
             ForEach(store.sourcesForCurrent()) { source in
                 VStack(alignment: .leading) {
                     Text(source.name).font(.headline)
@@ -498,8 +500,8 @@ struct SourcesView: View {
             .accessibilityIdentifier("add-source")
         }
         .navigationTitle(store.t("sources")).navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editing) { source in
-            SourceEditor(source: source) { editing = nil }
+        .sheet(item: $editing, onDismiss: { store.clearVerification() }) { source in
+            SourceEditor(source: source) { store.clearVerification(); editing = nil }
                 .environmentObject(store)
         }
         .alert(store.t("error"), isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
@@ -513,6 +515,13 @@ struct SourceEditor: View {
     @State var source: SourceRecord
     var onClose: () -> Void
     @State private var status: String?
+    private var addressFields: SourceRecord {
+        var value = source
+        value.excludedGroups = nil
+        value.skipAdult = nil
+        return value
+    }
+
     private func sourceType(_ kind: String, _ detail: String, _ icon: String, _ color: Color) -> some View {
         Button {
             source.kind = kind
@@ -572,7 +581,12 @@ struct SourceEditor: View {
                 }
                 TextField("XMLTV", text: Binding(get: { source.epgUrls.joined(separator: ",") }, set: { source.epgUrls = $0.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) } })).textInputAutocapitalization(.never).accessibilityIdentifier("source-epg")
                 Toggle(store.t("enabled"), isOn: $source.enabled)
-                Toggle(store.t("refresh"), isOn: $source.refreshOnLaunch)
+                Toggle(store.t("sourceAuto"), isOn: $source.refreshOnLaunch)
+                Toggle(store.t("skipAdult"), isOn: Binding(get: { source.skipAdult == true }, set: { source.skipAdult = $0 }))
+                if !store.checkedGroups.isEmpty {
+                    NavigationLink(store.t("sourceGroups")) { GroupSelection(source: $source) }
+                        .accessibilityIdentifier("source-groups")
+                }
                 if store.loading { ProgressView() }
                 Button(store.t("check")) {
                     if source.kind == "stalker" && source.mac.isEmpty { source.mac = randomMac() }
@@ -607,24 +621,27 @@ struct SourceEditor: View {
                         .accessibilityIdentifier(status == "OK" ? "source-verified" : "source-error")
                 }
             }
-            .onChange(of: source) { _ in status = nil; store.clearVerification() }
-            .onDisappear { store.clearVerification() }
+            .onChange(of: addressFields) { _ in status = nil; store.clearVerification() }
+
             .scrollDismissesKeyboard(.immediately)
             .toolbar { Button(store.t("cancel"), action: onClose).accessibilityIdentifier("source-cancel") }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
                 if case .success(let url) = result {
-                    let accessed = url.startAccessingSecurityScopedResource()
-                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                    let dest = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                        .appendingPathComponent("imports", isDirectory: true)
-                    try? FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
-                    let copy = dest.appendingPathComponent(url.lastPathComponent)
-                    try? FileManager.default.removeItem(at: copy)
-                    if (try? FileManager.default.copyItem(at: url, to: copy)) != nil {
-                        source.url = copy.path
-                        source.name = source.name.isEmpty ? url.lastPathComponent : source.name
-                    } else {
-                        status = store.t("fileError")
+                    Task {
+                        do {
+                            let path = try await Task.detached {
+                                let accessed = url.startAccessingSecurityScopedResource()
+                                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                                let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                                    .appendingPathComponent("imports", isDirectory: true)
+                                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                                let copy = dir.appendingPathComponent(UUID().uuidString).appendingPathExtension(url.pathExtension)
+                                try FileManager.default.copyItem(at: url, to: copy)
+                                return copy.path
+                            }.value
+                            source.url = path
+                            if source.name.isEmpty { source.name = url.lastPathComponent }
+                        } catch { status = store.t("fileError") }
                     }
                 }
             }
@@ -633,5 +650,22 @@ struct SourceEditor: View {
 
     private func randomMac() -> String {
         PinHash.randomMac()
+    }
+}
+
+private struct GroupSelection: View {
+    @EnvironmentObject var store: AppStore
+    @Binding var source: SourceRecord
+    @State private var query = ""
+    var body: some View {
+        List(store.checkedGroups.filter { $0.matchesQuery(query) }, id: \.self) { name in
+            Toggle(name, isOn: Binding(get: {
+                !(source.excludedGroups ?? []).contains(name)
+            }, set: { enabled in
+                var excluded = Set(source.excludedGroups ?? [])
+                if enabled { excluded.remove(name) } else { excluded.insert(name) }
+                source.excludedGroups = excluded.sorted()
+            }))
+        }.searchable(text: $query).navigationTitle(store.t("sourceGroups"))
     }
 }

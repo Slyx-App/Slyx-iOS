@@ -42,6 +42,9 @@ final class VlcBox {
         return names[i]
     }
 
+    var compression = false
+    var videoSize: CGSize { player?.videoSize ?? .zero }
+
     func applyTone() {
         guard let player else { return }
         let d = UserDefaults.standard
@@ -104,10 +107,12 @@ struct VlcSurface: UIViewRepresentable {
         let player = VLCMediaPlayer()
         player.drawable = view
         if let mediaURL = URL(string: url) {
-            player.media = VLCMedia(url: mediaURL)
+            let prefs = UserDefaults.standard
+            box.compression = prefs.bool(forKey: "eq") && prefs.bool(forKey: "compressor")
+            SlyxConfigureMedia(player, mediaURL, box.compression)
         }
-        player.play()
         box.player = player
+        player.play()
         box.applyTone()
         return view
     }

@@ -79,7 +79,7 @@ struct LocalFilesView: View {
 
     private func play(_ item: MovieItem) {
         if store.showSettings { store.showSettings = false }
-        Task { try? await Task.sleep(nanoseconds: 450_000_000); store.playingMovie = item }
+        Task { try? await Task.sleep(nanoseconds: 450_000_000); await store.launchVideo(item, episode: false) }
     }
 }
 
@@ -89,6 +89,8 @@ struct EqualizerPanel: View {
     @AppStorage("mid") private var mid = 0.0
     @AppStorage("high") private var treble = 0.0
     @AppStorage("eq") private var active = false
+    @AppStorage("compressor") private var compressor = false
+    @AppStorage("toneProfile") private var profile = "neutralTone"
     @AppStorage("clarity") private var clarity = false
 
     var body: some View {
@@ -96,6 +98,22 @@ struct EqualizerPanel: View {
             Toggle(store.t("eq") + " · VLC", isOn: $active).accessibilityIdentifier("eq-toggle")
             if active {
                 Toggle(store.t("clarity"), isOn: $clarity).accessibilityIdentifier("eq-clarity")
+                Toggle(store.t("compressor"), isOn: $compressor).accessibilityIdentifier("eq-compressor")
+                Picker(store.t("headphones"), selection: $profile) {
+                    ForEach(["neutralTone", "inEar", "overEar", "dialogue", "customTone"], id: \.self) { key in
+                        Text(store.t(key)).tag(key)
+                    }
+                }
+                .accessibilityIdentifier("eq-profile")
+                .onChange(of: profile) { choice in
+                    switch choice {
+                    case "neutralTone": bass = 0; mid = 0; treble = 0
+                    case "inEar": bass = -2; mid = 1; treble = 2
+                    case "overEar": bass = 2; mid = 1; treble = -1
+                    case "dialogue": bass = -3; mid = 4; treble = 1
+                    default: break
+                    }
+                }
                 Text(store.t("soundBoost")).font(.footnote)
                 slider("low", $bass)
                 slider("mid", $mid)
@@ -108,7 +126,7 @@ struct EqualizerPanel: View {
     private func slider(_ key: String, _ value: Binding<Double>) -> some View {
         VStack(alignment: .leading) {
             Text(store.t(key) + "  " + String(Int(value.wrappedValue)) + " dB")
-            Slider(value: value, in: -12...12, step: 1).accessibilityLabel(store.t(key))
+            Slider(value: value, in: -12...12, step: 1, onEditingChanged: { active in if active { profile = "customTone" } }).accessibilityLabel(store.t(key))
         }
     }
 }

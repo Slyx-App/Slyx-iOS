@@ -35,7 +35,7 @@ enum PlaylistParser {
                 logo: row["logo"] as? String ?? "",
                 tvgId: row["tvgId"] as? String ?? "",
                 catchup: row["catchup"] as? Bool ?? false,
-                favorite: false, hidden: false, locked: false
+                favorite: false, hidden: false, locked: row["adult"] as? Bool ?? false
             )
         }
         var movies = (root["movies"] as? [[String: Any]] ?? []).compactMap { row -> MovieItem? in
@@ -120,7 +120,8 @@ struct PlaylistStream {
             for ch in batch.channels where seen.insert(ch.id).inserted {
                 result.channels.append(ChannelItem(id: ch.id, name: ch.name, group: ch.group ?? "Эфир",
                     url: ch.url ?? "", logo: ch.logo ?? "", tvgId: ch.tvgId ?? "", catchup: ch.catchup != nil,
-                    favorite: false, hidden: false, locked: ch.adult))
+                    favorite: false, hidden: false, locked: ch.adult, archiveKind: ch.catchup?.type.name,
+                    archiveTemplate: ch.catchup?.source, archiveDays: ch.catchup.map { Int($0.days) }))
             }
             for movie in batch.movies where seen.insert(movie.id).inserted {
                 result.movies.append(MovieItem(id: movie.id, name: movie.name, group: movie.group ?? "Фильмы",
