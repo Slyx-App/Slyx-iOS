@@ -22,8 +22,15 @@ struct HomeView: View {
                             store.playing = first
                         } label: {
                             ZStack(alignment: .bottomLeading) {
-                                RoundedRectangle(cornerRadius: 16).fill(store.palette.accent.opacity(0.35)).frame(height: 180)
-                                Text(first.name).font(.title.bold()).padding().foregroundStyle(store.palette.text)
+                                LinearGradient(colors: [store.palette.accent.opacity(0.85), store.palette.bg], startPoint: .topTrailing, endPoint: .bottomLeading)
+                                    .frame(height: 280)
+                                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(first.group).font(.caption.weight(.semibold)).foregroundStyle(store.palette.live)
+                                    Text(first.name).font(.largeTitle.bold()).foregroundStyle(.white)
+                                    Text(store.t("continue")).font(.subheadline).foregroundStyle(.white.opacity(0.8))
+                                }
+                                .padding()
                             }
                         }
                         .accessibilityIdentifier("home-banner")
@@ -203,6 +210,7 @@ struct GuideView: View {
             }
             .padding(.horizontal)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("guide-timeline")
     }
 

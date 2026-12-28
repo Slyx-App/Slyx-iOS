@@ -46,31 +46,62 @@ struct PlayerView: View {
     }
 
     private var overlayBody: some View {
-        VStack {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Button(store.t("cancel")) { dismiss() }.accessibilityIdentifier("player-close")
-                Text(title).foregroundStyle(.white).lineLimit(1)
+                Button { dismiss() } label: {
+                    Image(systemName: "chevron.left").font(.title3.bold())
+                }
+                .accessibilityIdentifier("player-close")
+                .accessibilityLabel(store.t("cancel"))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.headline).lineLimit(1)
+                    Text(engineName).font(.caption).foregroundStyle(.white.opacity(0.7))
+                }
                 Spacer()
-                Text(engineName).font(.caption).foregroundStyle(.white.opacity(0.8))
+                if isLive {
+                    Text("Live").font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(Color.red).clipShape(Capsule())
+                }
             }
-            .padding()
+            .padding(.horizontal)
+            .padding(.top, 12)
             Spacer()
             if !status.isEmpty {
-                Text(status).foregroundStyle(.white)
+                Text(status).frame(maxWidth: .infinity)
                 Button(store.t("retry")) { start() }.accessibilityIdentifier("player-retry")
+                    .frame(maxWidth: .infinity)
             }
-            HStack(spacing: 18) {
-                Button(store.t("audio")) { cycleAudio() }.accessibilityIdentifier("player-audio")
-                Button(store.t("subs")) { cycleSubs() }.accessibilityIdentifier("player-subs")
-                Button(store.t("aspect")) { aspect = aspect == "fit" ? "fill" : "fit" }.accessibilityIdentifier("player-aspect")
-                Button(store.t("lock")) { locked = true }.accessibilityIdentifier("player-lock")
-                Button(store.t("sleep")) { armSleep() }.accessibilityIdentifier("player-sleep")
-                AirPlayButton().frame(width: 36, height: 36).accessibilityIdentifier("player-airplay")
+            HStack(spacing: 10) {
+                control("play.fill", "player-play") { player.rate == 0 ? player.play() : player.pause() }
+                control("backward.end.fill", "player-prev") { zap(-1) }
+                control("forward.end.fill", "player-next") { zap(1) }
+                control("list.bullet", "player-audio") { cycleAudio() }
+                control("heart", "player-fav") {
+                    if let channel = store.playing { store.toggleFavorite(channel) }
+                }
+                control("captions.bubble", "player-subs") { cycleSubs() }
+                control("aspectratio", "player-aspect") { aspect = aspect == "fit" ? "fill" : "fit" }
+                control("lock", "player-lock") { locked = true }
+                control("moon", "player-sleep") { armSleep() }
+                AirPlayButton().frame(width: 42, height: 42).accessibilityIdentifier("player-airplay")
             }
-            .foregroundStyle(.white)
-            .padding()
-            .background(.black.opacity(0.45))
+            .padding(.horizontal, 8)
+            .padding(.bottom, 16)
         }
+        .foregroundStyle(.white)
+        .background(
+            LinearGradient(colors: [.black.opacity(0.55), .clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+        )
+    }
+
+    private func control(_ icon: String, _ id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .frame(width: 42, height: 42)
+                .background(Circle().fill(Color.white.opacity(0.14)))
+        }
+        .accessibilityIdentifier(id)
     }
 
     private var engineName: String {

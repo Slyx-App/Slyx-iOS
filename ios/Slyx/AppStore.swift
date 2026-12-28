@@ -2,6 +2,7 @@
 import Foundation
 import Network
 import SwiftUI
+import Darwin
 
 @MainActor
 final class AppStore: ObservableObject {
@@ -52,6 +53,52 @@ final class AppStore: ObservableObject {
     func t(_ key: String) -> String { L10n.t(key, language) }
 
     func persistSettings() { save() }
+
+    func runBenchmark() async {
+        let started = Date()
+        var text = "#EXTM3U\n"
+        text.reserveCapacity(4_000_000)
+        for i in 0..<50_000 {
+            text += "#EXTINF:-1 group-title=\"Группа \(i % 40)\",Канал \(i)\nhttps://example.invalid/live/\(i).m3u8\n"
+        }
+        for i in 0..<100_000 {
+            text += "#EXTINF:-1 group-title=\"Фильмы\",Фильм \(i)\nhttps://example.invalid/movie/\(i).mp4\n"
+        }
+        let parsedAt = Date()
+        let parsed = PlaylistParser.parse(text)
+        let parseMs = Int(Date().timeIntervalSince(parsedAt) * 1000)
+        let writeAt = Date()
+        catalog.replace(profile: "bench", channels: parsed.channels, movies: parsed.movies)
+        let writeMs = Int(Date().timeIntervalSince(writeAt) * 1000)
+        let readAt = Date()
+        let channelsBack = catalog.channels(profile: "bench")
+        let moviesBack = catalog.movies(profile: "bench")
+        let readMs = Int(Date().timeIntervalSince(readAt) * 1000)
+        let totalMs = Int(Date().timeIntervalSince(started) * 1000)
+        let report = """
+        channels=\(channelsBack.count)
+        movies=\(moviesBack.count)
+        parseMs=\(parseMs)
+        writeMs=\(writeMs)
+        readMs=\(readMs)
+        totalMs=\(totalMs)
+        memoryMB=\(memoryMB())
+        """
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("slyx-benchmark.txt")
+        try? report.write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    private func memoryMB() -> Int {
+        var info = mach_task_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<mach_task_basic_info>.size) / 4
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(MACH_TASK_BASIC_INFO), $0, &count)
+            }
+        }
+        guard result == KERN_SUCCESS else { return -1 }
+        return Int(info.resident_size / 1_048_576)
+    }
 
     private func startRefreshLoop() {
         Task { [weak self] in

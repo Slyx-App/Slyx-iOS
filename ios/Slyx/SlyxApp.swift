@@ -9,6 +9,11 @@ struct SlyxApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(store)
+                .task {
+                    if CommandLine.arguments.contains("-slyx-benchmark") {
+                        await store.runBenchmark()
+                    }
+                }
                 .environment(\.locale, Locale(identifier: store.language))
                 .preferredColorScheme(store.appearance == "light" ? .light : store.appearance == "dark" ? .dark : nil)
         }

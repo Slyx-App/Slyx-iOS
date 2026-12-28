@@ -71,6 +71,8 @@ struct EqualizerPanel: View {
     @State private var engineOn = false
     private let engine = AVAudioEngine()
     private let eq = AVAudioUnitEQ(numberOfBands: 3)
+    private let player = AVAudioPlayerNode()
+    @State private var wired = false
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -99,11 +101,13 @@ struct EqualizerPanel: View {
             engineOn = false
             return
         }
-        let player = AVAudioPlayerNode()
-        engine.attach(player)
-        engine.attach(eq)
-        engine.connect(player, to: eq, format: nil)
-        engine.connect(eq, to: engine.mainMixerNode, format: nil)
+        if !wired {
+            engine.attach(player)
+            engine.attach(eq)
+            engine.connect(player, to: eq, format: nil)
+            engine.connect(eq, to: engine.mainMixerNode, format: nil)
+            wired = true
+        }
         apply()
         do {
             try engine.start()

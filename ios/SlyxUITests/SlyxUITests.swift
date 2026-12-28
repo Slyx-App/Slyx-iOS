@@ -45,7 +45,28 @@ final class SlyxUITests: XCTestCase {
         channel.tap()
         XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 8))
         attach(app, name: "player")
+        for id in ["player-play", "player-audio", "player-subs", "player-aspect", "player-sleep", "player-fav"] {
+            XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 3), id)
+            app.buttons[id].tap()
+        }
+        app.buttons["player-lock"].tap()
+        XCTAssertTrue(app.buttons["player-unlock"].waitForExistence(timeout: 3))
+        app.buttons["player-unlock"].tap()
         app.buttons["player-close"].tap()
+    }
+
+    func testGuideAndSearchAfterDemo() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["profile-guest"].tap()
+        app.buttons["load-demo"].tap()
+        app.buttons["tab-guide"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["guide-timeline"].waitForExistence(timeout: 5))
+        attach(app, name: "guide")
+        app.buttons["tab-search"].tap()
+        XCTAssertTrue(app.textFields["global-search"].waitForExistence(timeout: 5))
+        app.buttons["tab-series"].tap()
+        app.buttons["tab-movies"].tap()
     }
 
     private func attach(_ app: XCUIApplication, name: String) {

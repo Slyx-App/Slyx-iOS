@@ -66,8 +66,10 @@ struct WhoView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            Text("SlyX").font(.largeTitle.bold()).foregroundStyle(store.palette.accent)
-            Text(store.t("who")).font(.title2).foregroundStyle(store.palette.text)
+            Text("SlyX").font(.system(size: 42, weight: .bold)).foregroundStyle(store.palette.accent)
+            Text("PLAYER").font(.caption.weight(.semibold)).tracking(4).foregroundStyle(store.palette.secondary)
+            Text(store.t("who")).font(.title.bold()).foregroundStyle(store.palette.text)
+            Text("Выберите профиль и начинайте смотреть").foregroundStyle(store.palette.secondary)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
                     ForEach(store.profiles) { profile in
