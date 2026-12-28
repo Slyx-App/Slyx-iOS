@@ -4,6 +4,9 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject var store: AppStore
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @AppStorage("reduceMotion") private var reduceMotion = false
+    @AppStorage("largerText") private var largerText = false
+    @Environment(\.dynamicTypeSize) private var systemSize
     @State private var unlockPin = ""
 
     private var playback: Binding<PlaybackItem?> {
@@ -40,6 +43,8 @@ struct RootView: View {
                 PhoneShell()
             }
         }
+        .environment(\.dynamicTypeSize, largerText ? max(systemSize, .xxLarge) : systemSize)
+        .transaction { if reduceMotion { $0.disablesAnimations = true } }
         .background(store.palette.bg.ignoresSafeArea())
         .fullScreenCover(item: playback) { item in
             PlayerView(title: item.title, url: item.url, isLive: item.live)
@@ -76,34 +81,47 @@ struct PlaybackItem: Identifiable {
 
 struct WhoView: View {
     @EnvironmentObject var store: AppStore
+    @State private var remote = false
     @State private var pinProfile: Profile?
     @State private var pin = ""
     @State private var newName = ""
     @State private var newPin = ""
 
     var body: some View {
+        ScrollView {
         VStack(spacing: 24) {
-            Image("slyx-icon-192.png").resizable().scaledToFit().frame(height: 106).accessibilityLabel("SlyX Player")
+            Brand()
             Text(store.t("who")).font(.title.bold()).foregroundStyle(store.palette.text)
-            Text(store.t("welcome")).foregroundStyle(store.palette.secondary)
+            Button { remote = true } label: { Label(store.t("remote"), systemImage: "appletvremote.gen1") }.buttonStyle(.bordered).accessibilityIdentifier("open-remote")
+            Text(store.t("welcome")).font(.footnote).foregroundStyle(store.palette.secondary)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
-                    ForEach(store.profiles) { profile in
+                HStack(spacing: 22) {
+                    ForEach(store.profiles.filter { !store.hiddenProfileIDs.contains($0.id) }) { profile in
                         Button {
                             if let need = profile.pin, !need.isEmpty { pinProfile = profile; pin = "" }
                             else { store.select(profile) }
                         } label: {
                             VStack {
-                                Circle().fill(store.palette.accent).frame(width: 72, height: 72)
-                                    .overlay(Text(String(profile.name.prefix(1))).font(.title).foregroundStyle(.white))
+                                Circle().fill((profile.guest ? Color.orange : Color.teal).gradient).frame(width: 72, height: 72)
+                                    .overlay { if profile.guest { Image(systemName: "bolt.fill").font(.title).foregroundStyle(.white) } else { Text(String(profile.name.prefix(1))).font(.title).foregroundStyle(.white) } }
                                 Text(profile.name).foregroundStyle(store.palette.text)
                             }
                         }
+                        .accessibilityLabel(profile.name)
                         .accessibilityIdentifier("profile-\(profile.id)")
                     }
+                    Button { store.showSettings = true } label: {
+                        VStack {
+                            Image(systemName: "slider.horizontal.3").font(.title).frame(width: 72,height: 72).glass(36)
+                            Text(store.t("settings"))
+                        }
+                    }.accessibilityIdentifier("open-settings")
+                .padding(.trailing, 12)
                 }
                 .padding(.horizontal)
             }
+            Text(store.t("appearance")).font(.headline)
+            LookSelector()
             HStack {
                 TextField(store.t("name"), text: $newName)
                     .textFieldStyle(.roundedBorder)
@@ -122,8 +140,7 @@ struct WhoView: View {
             }
             .padding(.horizontal)
             HStack {
-                Button(store.t("settings")) { store.showSettings = true }
-                    .accessibilityIdentifier("open-settings")
+                Text(store.t("theme"))
                 Picker(store.t("theme"), selection: $store.theme) {
                     Text(store.t("neon")).tag("neon")
                     Text(store.t("globus")).tag("globus")
@@ -137,7 +154,11 @@ struct WhoView: View {
             Spacer()
         }
         .padding(.top, 34)
-        .background(RadialGradient(colors: [store.palette.accent.opacity(0.42), store.palette.bg], center: .topTrailing, startRadius: 10, endRadius: 520).ignoresSafeArea())
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+        }
+        .background(CanvasBackground())
+        .sheet(isPresented: $remote) { NavigationStack { RemoteView() } }
         .alert(store.t("pin"), isPresented: Binding(get: { pinProfile != nil }, set: { if !$0 { pinProfile = nil } })) {
             SecureField(store.t("pin"), text: $pin)
             Button(store.t("check")) {
@@ -178,10 +199,10 @@ struct PhoneShell: View {
                 } else { Button { store.showSettings = true } label: { Image(systemName: "gear").frame(maxWidth: .infinity) }.accessibilityLabel(store.t("settings")) }
                 tabButton("search", "magnifyingglass", store.t("search"))
             }
-            .onAppear { if store.mode == "lite" { tab = "live" } }
+            .onAppear { if store.mode == "lite" || UserDefaults.standard.bool(forKey: "startLive") { tab = "live" } }
             .onChange(of: store.mode) { if $0 == "lite" { tab = "live" } }
             .padding(.vertical, 8)
-            .background(store.palette.card, in: Capsule())
+            .glass(34)
             .padding(.horizontal, 8)
         }
         }
@@ -193,11 +214,15 @@ struct PhoneShell: View {
         } label: {
             VStack(spacing: 2) {
                 Image(systemName: icon)
-                Text(title).font(.caption2)
+                Text(title).font(.caption2).lineLimit(1).minimumScaleFactor(0.65)
             }
             .frame(maxWidth: .infinity)
-            .foregroundStyle(tab == id ? store.palette.accent : store.palette.secondary)
+            .padding(.vertical, 7)
+            .foregroundStyle(tab == id ? Color.white : store.palette.text)
+            .background { if tab == id { Capsule().fill(spectrum).shadow(color: .cyan.opacity(0.35), radius: 5) } }
         }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(tab == id ? .isSelected : [])
         .accessibilityIdentifier("tab-\(id)")
     }
 }
@@ -212,12 +237,22 @@ struct PadShell: View {
                 side("home", store.t("home"))
                 side("live", store.t("live"))
                 side("guide", store.t("guide"))
+                side("favorites", store.t("favorites"))
+                side("recent", store.t("recent"))
+                side("sport", store.t("sport"))
+                side("multi", store.t("multi"))
+                if store.mode != "lite" {
                 side("movies", store.t("movies"))
                 side("series", store.t("series"))
+                }
                 side("search", store.t("search"))
+                side("remote", store.t("remote"))
                 side("sources", store.t("sources"))
             }
+            .scrollContentBackground(.hidden)
+            .background(CanvasBackground())
             .navigationTitle("SlyX")
+            .toolbar { Button { store.showSettings = true } label: { Image(systemName: "gear") }.accessibilityLabel(store.t("settings")).keyboardShortcut(",", modifiers: .command) }
         } detail: {
             switch section {
             case "live": LiveView()
@@ -225,16 +260,24 @@ struct PadShell: View {
             case "movies": LibraryView(series: false)
             case "series": LibraryView(series: true)
             case "search": SearchView()
+            case "favorites", "recent", "sport": ChannelCollection(mode: section)
+            case "multi": MultiScreen()
+            case "remote": RemoteView()
             case "sources": SourcesView()
             default: HomeView()
             }
         }
     }
 
+    private func shortcut(_ id: String) -> KeyEquivalent {
+        let sections = ["home","live","guide","movies","series","search","sources","remote","favorites","recent","sport","multi"]
+        return KeyEquivalent(Array("1234567890sm")[sections.firstIndex(of: id) ?? 0])
+    }
+
     private func side(_ id: String, _ title: String) -> some View {
         Button(title) { section = id }
             .hoverEffect(.highlight)
-            .keyboardShortcut(KeyEquivalent(Character(String((["home","live","guide","movies","series","search","sources"].firstIndex(of: id) ?? 0) + 1))), modifiers: .command)
+            .keyboardShortcut(shortcut(id), modifiers: .command)
             .accessibilityIdentifier("side-\(id)")
     }
 }

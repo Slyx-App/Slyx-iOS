@@ -3,10 +3,14 @@ import Foundation
 import Network
 import SwiftUI
 import Darwin
+import AVFoundation
 import SlyxCore
 
 @MainActor
 final class AppStore: ObservableObject {
+    @Published var hiddenProfileIDs: [String] = UserDefaults.standard.stringArray(forKey: "hiddenProfiles") ?? [] {
+        didSet { UserDefaults.standard.set(hiddenProfileIDs, forKey: "hiddenProfiles") }
+    }
     @Published var profiles: [Profile] = []
     @Published var currentProfile: Profile?
     @Published var sources: [SourceRecord] = []
@@ -30,6 +34,11 @@ final class AppStore: ObservableObject {
     @Published var log: [String] = []
     @Published var showSettings = false
     @Published var playing: ChannelItem?
+    @Published var queue: [MovieItem] = []
+    func nextInQueue(after id: String) {
+        guard playingMovie?.id == id, let index = queue.firstIndex(where: { $0.id == id }), index+1 < queue.count else { return }
+        playingMovie = queue[index+1]
+    }
     @Published var playingMovie: MovieItem?
     @Published var catchupURL: String?
     @Published var catchupTitle: String?
@@ -49,11 +58,12 @@ final class AppStore: ObservableObject {
         if profiles.isEmpty {
             profiles = [
                 Profile(id: "guest", name: L10n.t("guest", language), pin: nil, guest: true),
-                Profile(id: "home", name: "Дом", pin: nil, guest: false),
+                Profile(id: "home", name: L10n.t("home", language), pin: nil, guest: false),
             ]
             save()
         }
         Task { await restoreCatalog() }
+        if let id = UserDefaults.standard.string(forKey: "autoProfile"), !hiddenProfileIDs.contains(id), let profile = profiles.first(where: { $0.id == id && ($0.pin ?? "").isEmpty }) { select(profile) }
     }
 
     func t(_ key: String) -> String { L10n.t(key, language) }
@@ -64,16 +74,17 @@ final class AppStore: ObservableObject {
         let marker = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("slyx-benchmark.txt")
         try? "benchmark=started\n".write(to: marker, atomically: true, encoding: .utf8)
         let started = Date()
-        var text = "#EXTM3U\n"
-        text.reserveCapacity(4_000_000)
+        var stream = PlaylistStream()
+        let parsedAt = Date()
         for i in 0..<50_000 {
-            text += "#EXTINF:-1 group-title=\"Группа \(i % 40)\",Канал \(i)\nhttps://example.invalid/live/\(i).m3u8\n"
+            stream.add("#EXTINF:-1 group-title=\"Группа \(i % 40)\",Канал \(i)")
+            stream.add("https://example.invalid/live/\(i).m3u8")
         }
         for i in 0..<100_000 {
-            text += "#EXTINF:-1 group-title=\"Фильмы\",Фильм \(i)\nhttps://example.invalid/movie/\(i).mp4\n"
+            stream.add("#EXTINF:-1 group-title=\"Фильмы\",Фильм \(i)")
+            stream.add("https://example.invalid/movie/\(i).mp4")
         }
-        let parsedAt = Date()
-        let parsed = PlaylistParser.parse(text)
+        let parsed = stream.finish()
         let parseMs = Int(Date().timeIntervalSince(parsedAt) * 1000)
         let writeAt = Date()
         catalog.replace(profile: "bench", channels: parsed.channels, movies: parsed.movies)
@@ -124,6 +135,7 @@ final class AppStore: ObservableObject {
     }
 
     func select(_ profile: Profile) {
+        queue.removeAll()
         currentProfile = profile
         channels = channelMap[profile.id] ?? []
         movies = movieMap[profile.id] ?? []
@@ -157,8 +169,9 @@ final class AppStore: ObservableObject {
 
     func loadDemo() async {
         guard let pid = currentProfile?.id else { return }
-        let source = SourceRecord(id: "demo", profileId: pid, name: "Демо", kind: "m3u", url: "demo", login: "", password: "", mac: "", serial: "", model: "MAG250", enabled: true, refreshOnLaunch: false, epgUrls: [])
-        let parsed = PlaylistParser.parse(Self.demoPlaylist)
+        let source = SourceRecord(id: "demo", profileId: pid, name: t("demo"), kind: "m3u", url: "demo", login: "", password: "", mac: "", serial: "", model: "MAG250", enabled: true, refreshOnLaunch: false, epgUrls: [])
+        let parsed = await Task.detached { PlaylistParser.parse(Self.demoPlaylist) }.value
+        guard currentProfile?.id == pid else { return }
         episodes.merge(parsed.episodes) { _, new in new }
         if let idx = sources.firstIndex(where: { $0.id == "demo" && $0.profileId == pid }) { sources[idx] = source }
         else { sources.append(source) }
@@ -166,12 +179,20 @@ final class AppStore: ObservableObject {
         movieMap[pid] = parsed.movies
         channels = parsed.channels
         movies = parsed.movies
-        catalog.replace(profile: pid, channels: parsed.channels, movies: parsed.movies)
+        cacheEpisodes()
         let now = Date().timeIntervalSince1970
-        programmes = parsed.channels.enumerated().map { index, channel in
-            ProgrammeItem(id: "demo-\(channel.id)", channelId: channel.id, title: index == 0 ? "Утренний эфир" : "Вечерний эфир", start: now - 1800, stop: now + 1800, detail: "Выдуманная передача для проверки программы.")
+        let hour = floor(now / 3600) * 3600
+        programmes = parsed.channels.flatMap { channel in
+            (-6...12).map { offset in
+                let start = hour + Double(offset) * 3600
+                return ProgrammeItem(id: "demo-" + channel.id + "-" + String(offset), channelId: channel.id,
+                                     title: channel.name + " · " + String(offset + 7), start: start, stop: start + 3600, detail: "")
+            }
         }
-        catalog.replaceProgrammes(programmes, keepDays: keepDays)
+        await Task.detached { [catalog, programmes, keepDays] in
+            catalog.replace(profile: pid, channels: parsed.channels, movies: parsed.movies)
+            catalog.replaceProgrammes(programmes, keepDays: keepDays)
+        }.value
         save()
     }
 
@@ -181,8 +202,14 @@ final class AppStore: ObservableObject {
     https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
     #EXTINF:-1 group-title="Эфир" catchup="shift",Демо архив
     https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
-    #EXTINF:-1 group-title="Фильмы",Демо фильм
+    #EXTINF:-1 type="movie" group-title="Фильмы",Демо фильм
     https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
+    #EXTINF:-1 type="series" group-title="Сериалы",SlyX S01E01
+    https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8?sample=1
+    #EXTINF:-1 type="series" group-title="Сериалы",SlyX S01E02
+    https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8?sample=2
+    #EXTINF:-1 type="series" group-title="Сериалы",SlyX S02E01
+    https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8?sample=3
     """
 
     func sourcesForCurrent() -> [SourceRecord] {
@@ -197,10 +224,12 @@ final class AppStore: ObservableObject {
             var saved = source
             if saved.kind == "stalker" && saved.mac.isEmpty { saved.mac = PinHash.randomMac() }
             let loaded = try await loadSource(saved)
+            guard (currentProfile?.id ?? "guest") == saved.profileId else { return t("cancel") }
             if loaded.channels.isEmpty && loaded.movies.isEmpty {
-                return "Источник ответил, но каналов и фильмов нет."
+                return t("noContent")
             }
             if checkOnly { return nil }
+            if saved.id == "demo" && saved.url == "demo" { await loadDemo(); return nil }
             if let idx = sources.firstIndex(where: { $0.id == saved.id }) {
                 sources[idx] = saved
             } else {
@@ -218,7 +247,12 @@ final class AppStore: ObservableObject {
                     if let old = prior[ch.id] { copy.favorite = old.favorite; copy.hidden = old.hidden; copy.locked = old.locked }
                     return copy
                 }
-                let movies = oldMovies.filter { !$0.id.hasPrefix(prefix) && $0.id.contains("|") } + loaded.movies
+                let watched = Set(oldMovies.filter(\.watched).map(\.id))
+                let movies = oldMovies.filter { !$0.id.hasPrefix(prefix) && $0.id.contains("|") } + loaded.movies.map { item in
+                    var copy = item
+                    copy.watched = watched.contains(item.id)
+                    return copy
+                }
                 let guide = oldGuide.filter { !$0.channelId.hasPrefix(prefix) } + loaded.guide
                 return (kept, movies, guide)
             }.value
@@ -248,7 +282,7 @@ final class AppStore: ObservableObject {
 
     func refreshEnabled() async {
         if wifiOnly, !(await Task.detached { self.onWiFi() }.value) {
-            note("Обновление отложено: включено «только по Wi-Fi».")
+            note(t("awaitWifi"))
             return
         }
         for source in sourcesForCurrent() where source.enabled {
@@ -272,7 +306,23 @@ final class AppStore: ObservableObject {
     }
 
     func deleteSource(_ source: SourceRecord) {
-        sources.removeAll { $0.id == source.id }
+        let prefix = source.id + "|"
+        sources.removeAll { $0.id == source.id && $0.profileId == source.profileId }
+        if source.id == "demo" {
+            channelMap[source.profileId]?.removeAll { !$0.id.contains("|") }
+            movieMap[source.profileId]?.removeAll { !$0.id.contains("|") }
+            catalog.delete(profile: source.profileId, prefix: "m3u:")
+        }
+        channelMap[source.profileId]?.removeAll { $0.id.hasPrefix(prefix) }
+        movieMap[source.profileId]?.removeAll { $0.id.hasPrefix(prefix) }
+        if source.profileId == currentProfile?.id {
+            channels = channelMap[source.profileId] ?? []
+            movies = movieMap[source.profileId] ?? []
+        }
+        programmes.removeAll { $0.channelId.hasPrefix(prefix) }
+        episodes = episodes.filter { !$0.key.hasPrefix(prefix) }
+        cacheEpisodes()
+        catalog.delete(profile: source.profileId, prefix: prefix)
         save()
     }
 
@@ -287,7 +337,7 @@ final class AppStore: ObservableObject {
         channels[i].favorite.toggle()
         if let pid = currentProfile?.id {
             channelMap[pid] = channels
-            Task.detached { [catalog, channels, movies] in catalog.replace(profile: pid, channels: channels, movies: movies) }
+            catalog.updateFlags(profile: pid, channel: channels[i])
         }
         save()
     }
@@ -297,7 +347,7 @@ final class AppStore: ObservableObject {
         movies[i].watched = true
         if let pid = currentProfile?.id {
             movieMap[pid] = movies
-            Task.detached { [catalog, channels, movies] in catalog.replace(profile: pid, channels: channels, movies: movies) }
+            catalog.watched(profile: pid, id: movie.id)
         }
         save()
     }
@@ -310,14 +360,38 @@ final class AppStore: ObservableObject {
         save()
     }
 
+    func setProtection(_ item: ChannelItem, hidden: Bool, locked: Bool) {
+        guard let pid = currentProfile?.id, let i = channels.firstIndex(where: { $0.id == item.id }) else { return }
+        channels[i].hidden = hidden
+        channels[i].locked = locked
+        channelMap[pid] = channels
+        catalog.updateFlags(profile: pid, channel: channels[i])
+    }
+
+    private func enabledFilter() -> (String) -> Bool {
+        let mine = sourcesForCurrent()
+        let active = Set(mine.filter(\.enabled).map(\.id))
+        let allowLegacy = !mine.contains { $0.id == "demo" } || active.contains("demo")
+        return { id in
+            guard let separator = id.firstIndex(of: "|") else { return allowLegacy }
+            return active.contains(String(id[..<separator]))
+        }
+    }
+
+    func visibleMovies() -> [MovieItem] {
+        let enabled = enabledFilter()
+        return movies.filter { enabled($0.id) }
+    }
+
     func visibleChannels() -> [ChannelItem] {
-        let active = Set(sourcesForCurrent().filter(\.enabled).map(\.id))
-        return channels.filter { !$0.hidden && !hiddenGroups.contains($0.group) && (!$0.id.contains("|") || active.contains(String($0.id.prefix { $0 != "|" }))) }
+        let enabled = enabledFilter()
+        let hidden = Set(hiddenGroups)
+        return channels.filter { !$0.hidden && !hidden.contains($0.group) && enabled($0.id) }
     }
 
     func exportSources() -> Data? {
-        let mine = sourcesForCurrent().map { s -> [String: String] in
-            ["name": s.name, "kind": s.kind, "url": s.url, "login": s.login, "password": s.password, "mac": s.mac]
+        let mine = sourcesForCurrent().filter { $0.url != "demo" }.map { s -> [String: String] in
+            ["name": s.name, "kind": s.kind, "url": s.url, "login": s.login, "password": s.password, "mac": s.mac, "model": s.model, "serial": s.serial, "xmltv": s.epgUrls.joined(separator: ",")]
         }
         return try? JSONSerialization.data(withJSONObject: mine, options: [.prettyPrinted])
     }
@@ -325,7 +399,8 @@ final class AppStore: ObservableObject {
     func importSources(_ data: Data) {
         guard let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: String]], let pid = currentProfile?.id else { return }
         for item in arr {
-            let s = SourceRecord(id: UUID().uuidString, profileId: pid, name: item["name"] ?? "Источник", kind: item["kind"] ?? "m3u", url: item["url"] ?? "", login: item["login"] ?? "", password: item["password"] ?? "", mac: item["mac"] ?? "", serial: "", model: "MAG250", enabled: true, refreshOnLaunch: true, epgUrls: [])
+            guard let address = item["url"], let scheme = URL(string: address)?.scheme?.lowercased(), ["https","http"].contains(scheme) else { continue }
+            let s = SourceRecord(id: UUID().uuidString, profileId: pid, name: item["name"] ?? t("sources"), kind: item["kind"] ?? "m3u", url: item["url"] ?? "", login: item["login"] ?? "", password: item["password"] ?? "", mac: item["mac"] ?? "", serial: item["serial"] ?? "", model: item["model"] ?? "MAG250", enabled: true, refreshOnLaunch: true, epgUrls: (item["xmltv"] ?? "").split(separator: ",").map(String.init))
             sources.append(s)
         }
         save()
@@ -333,6 +408,13 @@ final class AppStore: ObservableObject {
 
     func positionKey(_ id: String) -> String { "position." + (currentProfile?.id ?? "") + "." + id }
     func episodeKey(_ id: String) -> String { "episode." + (currentProfile?.id ?? "") + "." + id }
+
+    func clearGuide() {
+        let ids = Set(channels.map(\.id))
+        let list = programmes.filter { ids.contains($0.channelId) }
+        catalog.clearGuide(ids: list.map(\.id))
+        programmes.removeAll { ids.contains($0.channelId) }
+    }
 
     func currentProgramme(_ id: String) -> ProgrammeItem? {
         let now = Date().timeIntervalSince1970
@@ -355,10 +437,25 @@ final class AppStore: ObservableObject {
         return result
     }
 
+    func launchVideo(_ movie: MovieItem, episode: Bool) async {
+        var item = movie
+        let profile = currentProfile?.id
+        if let source = sourcesForCurrent().first(where: { movie.id.hasPrefix($0.id + "|") }) {
+            guard source.enabled else { return }
+            if source.kind == "stalker" {
+                let key = String(movie.id.dropFirst(source.id.count + 1))
+                do { item.url = try await core(source, action: episode ? "episode" : "movie", key: key, command: movie.url) }
+                catch { errorText = human(error); return }
+            }
+        }
+        guard profile == currentProfile?.id else { return }
+        playingMovie = item
+    }
+
     func loadSeries(_ series: MovieItem) async {
-        guard series.series, episodes[series.id] == nil,
+        guard series.series, episodes[series.id]?.isEmpty != false,
               let source = sourcesForCurrent().first(where: { series.id.hasPrefix($0.id + "|") && $0.enabled }) else { return }
-        let key = String(series.id.dropFirst(source.id.count + 1))
+        let key = String(series.id.dropFirst(source.id.count + 1)).replacingOccurrences(of: "show:", with: "", options: .anchored)
         guard let json = try? await core(source, action: "series", key: key),
               let list = PlaylistParser.decode(json)?.episodes[key] else { return }
         episodes[series.id] = list.map { item in
@@ -378,6 +475,36 @@ final class AppStore: ObservableObject {
         }
     }
     private let episodeQueue = DispatchQueue(label: "app.slyx.episodes")
+
+    let previewPlayer = AVPlayer()
+    private var previewURL: String?
+
+    func canPreview(_ ch: ChannelItem) -> Bool {
+        !ch.locked && !ch.hidden && !lockedGroups.contains(ch.group) && !hiddenGroups.contains(ch.group)
+            && !needsSecondEngine(ch.url) && ch.url.lowercased().contains(".m3u8")
+            && UserDefaults.standard.string(forKey: "engine") != "vlc" && !UserDefaults.standard.bool(forKey: "eq")
+            && !UserDefaults.standard.bool(forKey: "noPreview")
+    }
+
+    func startPreview(_ channel: ChannelItem) {
+        guard playing == nil && canPreview(channel), let media = URL(string: channel.url) else { return }
+        if previewURL != channel.url {
+            previewPlayer.replaceCurrentItem(with: AVPlayerItem(url: media))
+            previewURL = channel.url
+        }
+        previewPlayer.isMuted = true
+        previewPlayer.play()
+    }
+
+    func pausePreview() {
+        if playing == nil { previewPlayer.pause() }
+    }
+
+    func preparedPlayer(_ stream: String) -> AVPlayer? {
+        guard stream == previewURL, previewPlayer.currentItem?.status != .failed else { return nil }
+        previewPlayer.isMuted = false
+        return previewPlayer
+    }
 
     func openChannel(_ ch: ChannelItem, programme: ProgrammeItem? = nil, unlocked: Bool = false) {
         guard !ch.hidden, !hiddenGroups.contains(ch.group) else { return }
@@ -404,12 +531,16 @@ final class AppStore: ObservableObject {
             catchupURL = programme == nil ? nil : stream
             catchupTitle = programme?.title
             remember(ch)
+            previewPlayer.pause()
             playing = selected
         }
     }
     var pendingProgramme: ProgrammeItem?
 
     private func loadSource(_ source: SourceRecord) async throws -> ParsedPlaylist {
+        if source.url == "demo" && source.id == "demo" {
+            return await Task.detached { PlaylistParser.parse(Self.demoPlaylist) }.value
+        }
         var json: String?
         if source.kind != "m3u" { json = try await core(source, action: "catalog") }
         return try await buildCatalog(source, json: json)
@@ -420,6 +551,12 @@ final class AppStore: ObservableObject {
         if let json {
             guard let decoded = PlaylistParser.decode(json) else { throw URLError(.cannotParseResponse) }
             parsed = decoded
+        } else if source.url.hasPrefix("/") && !source.url.lowercased().hasSuffix(".gz") {
+            let file = try FileHandle(forReadingFrom: URL(fileURLWithPath: source.url))
+            defer { try? file.close() }
+            var stream = PlaylistStream()
+            for try await line in file.bytes.lines { stream.add(line) }
+            parsed = stream.finish()
         } else if let url = URL(string: source.url), ["http", "https"].contains(url.scheme ?? ""), url.pathExtension.lowercased() != "gz" {
             let (bytes, response) = try await URLSession.shared.bytes(from: url)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
@@ -429,27 +566,51 @@ final class AppStore: ObservableObject {
         } else {
             parsed = PlaylistParser.parse(try await fetchText(source.url))
         }
-        let prefix = source.id + "|"
-        for i in parsed.channels.indices { parsed.channels[i].id = prefix + parsed.channels[i].id }
-        for i in parsed.movies.indices { parsed.movies[i].id = prefix + parsed.movies[i].id }
+        return await normalizeCatalog(parsed, source: source)
+    }
+
+    nonisolated private func normalizeCatalog(_ input: ParsedPlaylist, source: SourceRecord) async -> ParsedPlaylist {
+        var parsed = input
+        let namespace = source.id + "|"
+        for i in parsed.channels.indices { parsed.channels[i].id = namespace + parsed.channels[i].id }
+        for i in parsed.movies.indices {
+            let item = parsed.movies[i]
+            parsed.movies[i].id = namespace + (item.series ? "show:" : "") + item.id
+        }
         var groups: [String: [EpisodeItem]] = [:]
         for (id, items) in parsed.episodes {
-            groups[prefix + id] = items.map { item in
+            groups[namespace + "show:" + id] = items.map { item in
                 var copy = item
-                copy.id = prefix + item.id
-                copy.seriesId = prefix + id
+                copy.id = namespace + item.id
+                copy.seriesId = namespace + "show:" + id
                 return copy
             }
         }
         parsed.episodes = groups
         for i in parsed.guide.indices {
             let event = parsed.guide[i]
-            parsed.guide[i].channelId = prefix + event.channelId
-            parsed.guide[i].id = prefix + event.channelId + "|" + String(event.start) + "|" + event.id
+            parsed.guide[i].channelId = namespace + event.channelId
+            parsed.guide[i].id = namespace + event.channelId + "|" + String(event.start) + "|" + event.id
         }
-        for epg in Set(parsed.epg + source.epgUrls) where !epg.isEmpty {
-            if let xml = try? await fetchText(epg) { parsed.guide += parseXmltv(xml, channels: parsed.channels) }
+        var usedURLs = Set<String>()
+        let allGuideURLs = parsed.epg + source.epgUrls
+        for epg in allGuideURLs {
+            if epg.isEmpty || !usedURLs.insert(epg).inserted { continue }
+            let scheme = URL(string: epg)?.scheme?.lowercased()
+            if scheme != "http" && scheme != "https" { continue }
+            let result = try? await fetchText(epg)
+            if let xml = result {
+                let batch = parseXmltv(xml, channels: parsed.channels)
+                parsed.guide.append(contentsOf: batch)
+            }
         }
+        let offsetSeconds = UserDefaults.standard.double(forKey: "guideOffset") * 60
+        for i in parsed.guide.indices {
+            parsed.guide[i].start += offsetSeconds
+            parsed.guide[i].stop += offsetSeconds
+        }
+        var seen = Set<String>()
+        parsed.guide = parsed.guide.filter { seen.insert($0.id).inserted }
         return parsed
     }
 
@@ -474,16 +635,13 @@ final class AppStore: ObservableObject {
         var out: [ProgrammeItem] = []
         var lookup = [String: String]()
         for ch in channels { lookup[ch.name] = ch.id; if !ch.tvgId.isEmpty { lookup[ch.tvgId] = ch.id } }
-        let parts = xml.components(separatedBy: "<programme")
-        for part in parts.dropFirst() {
-            let channel = attrXml(part, "channel")
-            let title = textBetween(part, "title")
-            let start = xmltvTime(attrXml(part, "start"))
-            let stop = xmltvTime(attrXml(part, "stop"))
-            guard let mapped = lookup[channel], start > 0 else { continue }
-            if !title.isEmpty {
-                out.append(ProgrammeItem(id: "\(mapped)-\(start)", channelId: mapped, title: title, start: start, stop: stop == 0 ? start + 3600 : stop, detail: textBetween(part, "desc")))
-            }
+        let json = SlyxBridge.shared.xmlGuide(text: xml)
+        guard let items = try? JSONDecoder().decode([ProgrammeItem].self, from: Data(json.utf8)) else { return [] }
+        for var item in items {
+            guard let mapped = lookup[item.channelId], item.stop > item.start else { continue }
+            item.channelId = mapped
+            item.id = mapped + "-" + item.id
+            out.append(item)
         }
         return out
     }
@@ -492,15 +650,15 @@ final class AppStore: ObservableObject {
         let ns = error as NSError
         if ns.domain == NSURLErrorDomain {
             switch ns.code {
-            case NSURLErrorNotConnectedToInternet: return "Нет сети. Проверьте подключение."
-            case NSURLErrorTimedOut: return "Сервер не ответил вовремя."
-            case NSURLErrorUserAuthenticationRequired: return "Неверный логин, пароль или MAC."
-            case NSURLErrorBadURL: return "Адрес записан неверно."
-            case NSURLErrorCannotDecodeContentData: return "Не удалось распаковать сжатый файл."
-            default: return "Не удалось открыть источник. Проверьте адрес и доступ."
+            case NSURLErrorNotConnectedToInternet: return t("offline")
+            case NSURLErrorTimedOut: return t("timeout")
+            case NSURLErrorUserAuthenticationRequired: return t("auth")
+            case NSURLErrorBadURL: return t("badAddress")
+            case NSURLErrorCannotDecodeContentData: return t("decompress")
+            default: return t("sourceError")
             }
         }
-        return "Не удалось открыть источник."
+        return t("sourceError")
     }
 
     private func note(_ message: String) {
@@ -542,8 +700,8 @@ final class AppStore: ObservableObject {
         let catalog = self.catalog
         let file = fileURL()
         let loaded = await Task.detached {
-        let legacy = try? Data(contentsOf: file)
-        let snap = legacy.flatMap { try? JSONDecoder().decode(AppSnapshot.self, from: $0) }
+            let legacy = try? Data(contentsOf: file)
+            let snap = legacy.flatMap { try? JSONDecoder().decode(AppSnapshot.self, from: $0) }
             let stored = catalog.profilesWithCatalog()
             if stored.isEmpty, let snap, let channels = snap.channels, let movies = snap.movies {
                 for id in Set(channels.keys).union(movies.keys) {
@@ -579,29 +737,4 @@ final class AppStore: ObservableObject {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("slyx-state.json")
     }
-}
-
-private func attrXml(_ text: String, _ key: String) -> String {
-    guard let r = text.range(of: key + "=\"") else { return "" }
-    let rest = text[r.upperBound...]
-    guard let end = rest.firstIndex(of: "\"") else { return "" }
-    return String(rest[..<end])
-}
-
-private func textBetween(_ text: String, _ tag: String) -> String {
-    guard let start = text.range(of: "<\(tag)"), let gt = text[start.upperBound...].firstIndex(of: ">") else { return "" }
-    let rest = text[text.index(after: gt)...]
-    guard let end = rest.range(of: "</\(tag)>") else { return "" }
-    return String(rest[..<end.lowerBound])
-}
-
-private func xmltvTime(_ text: String) -> Double {
-    let digits = text.prefix(14)
-    guard digits.count >= 12 else { return 0 }
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.timeZone = TimeZone(secondsFromGMT: 0)
-    f.dateFormat = digits.count >= 14 ? "yyyyMMddHHmmss" : "yyyyMMddHHmm"
-    if text.contains(" ") { f.dateFormat += " Z" }
-    return f.date(from: text)?.timeIntervalSince1970 ?? 0
 }

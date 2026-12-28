@@ -36,6 +36,35 @@ final class CatalogStore: @unchecked Sendable {
 
     deinit { sqlite3_close(db) }
 
+    func clearGuide(ids: [String]) {
+        queue.async { [self] in
+            exec("BEGIN IMMEDIATE;")
+            for id in ids { run("DELETE FROM programmes WHERE id = ?;", [id]) }
+            exec("COMMIT;")
+        }
+    }
+
+    func updateFlags(profile: String, channel: ChannelItem) {
+        queue.async { [self] in
+            run("UPDATE channels SET favorite = ?, hidden = ?, locked = ? WHERE profile = ? AND id = ?;",
+                [channel.favorite ? "1" : "0", channel.hidden ? "1" : "0", channel.locked ? "1" : "0", profile, channel.id])
+        }
+    }
+
+    func watched(profile: String, id: String) {
+        queue.async { [self] in run("UPDATE movies SET watched = 1 WHERE profile = ? AND id = ?;", [profile, id]) }
+    }
+
+    func delete(profile: String, prefix: String) {
+        queue.async { [self] in
+            exec("BEGIN IMMEDIATE;")
+            run("DELETE FROM channels WHERE profile = ? AND instr(id, ?) = 1;", [profile, prefix])
+            run("DELETE FROM movies WHERE profile = ? AND instr(id, ?) = 1;", [profile, prefix])
+            run("DELETE FROM programmes WHERE instr(channel, ?) = 1;", [prefix])
+            exec("COMMIT;")
+        }
+    }
+
     func replace(profile: String, channels: [ChannelItem], movies: [MovieItem]) {
         queue.sync {
             exec("BEGIN IMMEDIATE;")

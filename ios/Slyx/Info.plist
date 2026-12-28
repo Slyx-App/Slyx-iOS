@@ -20,7 +20,11 @@
 	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
-	<key>UIBackgroundModes</key>
+	<key>NSLocalNetworkUsageDescription</key>
+    <string>Для поиска Android TV и управления выбранной приставкой в вашей сети.</string>
+    <key>NSBonjourServices</key>
+    <array><string>_androidtvremote2._tcp</string></array>
+    <key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 	</array>

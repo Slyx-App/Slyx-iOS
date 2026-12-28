@@ -6,61 +6,80 @@ import UniformTypeIdentifiers
 struct LocalFilesView: View {
     @EnvironmentObject var store: AppStore
     @State private var importing = false
-    @State private var files: [URL] = []
-    @State private var radioURL = ""
+    @State private var files: [DeviceTrack] = []
+    @State private var mode = "files"
+    @State private var failed = false
+    @State private var pendingDelete: DeviceTrack?
+    @State private var busy = true
 
-    var body: some View {
-        List {
-            Section(store.t("local")) {
-                Button(store.t("file")) { importing = true }
-                    .accessibilityIdentifier("local-import")
-                if files.isEmpty {
-                    Text(store.t("empty")).foregroundStyle(store.palette.secondary)
-                }
-                ForEach(files, id: \.path) { url in
-                    Button(url.lastPathComponent) {
-                        store.playingMovie = MovieItem(id: url.path, name: url.lastPathComponent, group: store.t("local"), url: url.absoluteString, poster: "", plot: "", series: false, watched: false, position: 0)
-                    }
-                    .accessibilityIdentifier("local-file")
-                }
-            }
-            Section(store.t("radio")) {
-                Text(store.t("radioHint"))
-                    .font(.footnote)
-                TextField(store.t("url"), text: $radioURL)
-                    .textInputAutocapitalization(.never)
-                    .accessibilityIdentifier("radio-url")
-                Button(store.t("player")) {
-                    guard let url = URL(string: radioURL), url.scheme != nil else { return }
-                    store.playingMovie = MovieItem(id: radioURL, name: store.t("radio"), group: store.t("radio"), url: radioURL, poster: "", plot: "", series: false, watched: false, position: 0)
-                }
-                .disabled(URL(string: radioURL)?.scheme == nil)
-                .accessibilityIdentifier("radio-play")
-            }
-            Section(store.t("audio")) {
-                EqualizerPanel()
-            }
+    private var groups: [String: [DeviceTrack]] {
+        Dictionary(grouping: files) { track in
+            mode == "album" ? track.album : mode == "artist" ? track.artist : ""
         }
-        .navigationTitle(store.t("local"))
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.movie, .audio, .mpeg4Movie]) { result in
-            if case .success(let url) = result {
-                let accessed = url.startAccessingSecurityScopedResource()
-                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                let destDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("media", isDirectory: true)
-                try? FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
-                let dest = destDir.appendingPathComponent(url.lastPathComponent)
-                try? FileManager.default.removeItem(at: dest)
-                if (try? FileManager.default.copyItem(at: url, to: dest)) != nil {
-                    files.append(dest)
-                }
-            }
-        }
-        .onAppear { reload() }
     }
 
-    private func reload() {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("media", isDirectory: true)
-        files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+    var body: some View {
+        let sections = groups
+        List {
+            Section(store.t("local")) {
+                Button(store.t("file")) { importing = true }.accessibilityIdentifier("local-import")
+                Picker(store.t("local"), selection: $mode) {
+                    ForEach(["files", "album", "artist", "queue"], id: \.self) { Text(store.t($0)).tag($0) }
+                }.pickerStyle(.segmented)
+                if busy { ProgressView() }
+                if failed { Text(store.t("fileError")).foregroundStyle(.red) }
+                if !busy && (mode == "queue" ? store.queue.isEmpty : files.isEmpty) { Text(store.t("empty")) }
+            }
+            if mode == "queue" {
+                ForEach(store.queue) { item in Button(item.name) { play(item) } }
+                    .onDelete { store.queue.remove(atOffsets: $0) }
+                if !store.queue.isEmpty { Button(store.t("clear")) { store.queue = [] } }
+            } else {
+                ForEach(sections.keys.sorted(), id: \.self) { group in
+                    Section(group) {
+                        ForEach(sections[group] ?? []) { track in
+                            HStack {
+                                Button(track.id) { play(track.movie) }.accessibilityIdentifier("local-file")
+                                Spacer()
+                                Button { if !store.queue.contains(track.movie) { store.queue.append(track.movie) } } label: {
+                                    Image(systemName: store.queue.contains(track.movie) ? "checkmark" : "text.badge.plus")
+                                }.disabled(store.queue.contains(track.movie)).accessibilityLabel(store.t("addQueue"))
+                            }.buttonStyle(.borderless)
+                            .swipeActions { Button(store.t("delete"), role: .destructive) { pendingDelete = track } }
+                        }
+                    }
+                }
+            }
+            Section(store.t("audio")) { EqualizerPanel() }
+        }
+        .navigationTitle(store.t("local"))
+        .alert(store.t("delete"), isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { track in
+            Button(store.t("delete"), role: .destructive) {
+                do {
+                    try FileManager.default.removeItem(at: track.url)
+                    files.removeAll { $0.id == track.id }
+                    store.queue.removeAll { $0.id == track.movie.id }
+                } catch { failed = true }
+            }
+            Button(store.t("cancel"), role: .cancel) {}
+        } message: { track in Text(track.id) }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.movie, .audio, .mpeg4Movie, .audiovisualContent], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            Task {
+                busy = true
+                failed = false
+                do { try await Task.detached { for url in urls { try DeviceMedia.copy(url) } }.value }
+                catch { failed = true }
+                files = await DeviceMedia.tracks()
+                busy = false
+            }
+        }
+        .task { files = await DeviceMedia.tracks(); busy = false }
+    }
+
+    private func play(_ item: MovieItem) {
+        if store.showSettings { store.showSettings = false }
+        Task { try? await Task.sleep(nanoseconds: 450_000_000); store.playingMovie = item }
     }
 }
 
@@ -76,6 +95,7 @@ struct EqualizerPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle(store.t("eq") + " · VLC", isOn: $active).accessibilityIdentifier("eq-toggle")
             if active {
+                Text(store.t("soundBoost")).font(.footnote)
                 slider("low", $bass)
                 slider("mid", $mid)
                 slider("high", $treble)

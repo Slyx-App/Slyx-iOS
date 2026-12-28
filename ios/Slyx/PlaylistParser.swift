@@ -64,7 +64,7 @@ enum PlaylistParser {
                 group: (row["group"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Сериалы",
                 url: "",
                 poster: row["poster"] as? String ?? "",
-                plot: "",
+                plot: row["plot"] as? String ?? "",
                 series: true,
                 watched: false,
                 position: 0
@@ -105,17 +105,18 @@ struct PlaylistStream {
     private var seen = Set<String>()
 
     mutating func add(_ line: String) {
+        if line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
         if line.hasPrefix("#EXTM3U") { header = line; return }
         chunk += line + "\n"
-        if !line.isEmpty && !line.hasPrefix("#") { count += 1 }
+        if !line.hasPrefix("#") { count += 1 }
         if count >= 512 { flush() }
     }
 
     private mutating func flush() {
         guard !chunk.isEmpty else { return }
         defer { chunk = ""; count = 0 }
-        let json = SlyxBridge.shared.parseM3u(text: header + "\n" + chunk)
-        guard let part = PlaylistParser.decode(json) else { return }
+        let part = autoreleasepool { PlaylistParser.decode(SlyxBridge.shared.parseM3u(text: header + "\n" + chunk)) }
+        guard let part else { return }
         for item in part.channels where seen.insert(item.id).inserted { result.channels.append(item) }
         for item in part.movies where seen.insert(item.id).inserted { result.movies.append(item) }
         for (id, items) in part.episodes { result.episodes[id, default: []] += items }

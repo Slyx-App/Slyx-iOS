@@ -8,125 +8,257 @@ struct SettingsView: View {
     @AppStorage("engine") private var engine = "auto"
     @State private var currentPin = ""
     @State private var newPin = ""
+    @AppStorage("autoProfile") private var autoProfile = ""
+    @AppStorage("noPreview") private var noPreview = false
+    @AppStorage("guideOffset") private var guideOffset = 0
     @State private var importing = false
     @State private var exportURL: URL?
-    @State private var shareExport = false
+
+    @State private var query = ""
+    @AppStorage("tiles") private var tiles = false
+    @AppStorage("startLive") private var startLive = false
+    @AppStorage("reduceMotion") private var reduceMotion = false
+    @AppStorage("largerText") private var largerText = false
+    private let items = [
+        ("quick","bolt.fill"), ("start","person.2.fill"), ("sources","square.stack.3d.up.fill"),
+        ("theme","paintpalette.fill"), ("layout","rectangle.grid.2x2"), ("player","play.rectangle.fill"),
+        ("audio","waveform"), ("guide","calendar"), ("parental","lock.fill"), ("language","globe"),
+        ("remote","appletvremote.gen1"), ("local","folder.fill"), ("export","square.and.arrow.up"),
+        ("log","text.alignleft"), ("about","info.circle.fill")
+    ]
 
     var body: some View {
         NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    TextField(store.t("search"), text: $query).padding(14).glass().accessibilityIdentifier("settings-search")
+                    if let profile = store.currentProfile {
+                        NavigationLink { page("start") } label: {
+                            HStack {
+                                Text(String(profile.name.prefix(1))).font(.title2.bold()).frame(width: 50,height: 50).background(.teal.gradient, in: Circle())
+                                VStack(alignment: .leading) {
+                                    Text(profile.name).font(.headline)
+                                    Text(store.t("profiles")).font(.caption)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                            }.padding(14).glass()
+                        }.buttonStyle(.plain)
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: store.mode == "lite" ? 280 : 148), spacing: 10)], spacing: 12) {
+                        ForEach(items.indices, id: \.self) { i in
+                            let item = items[i]
+                            if store.t(item.0).matchesQuery(query) { tile(item.0, item.1, i) }
+                        }
+                    }
+                }.padding()
+            }
+            .background(CanvasBackground())
+            .navigationTitle(store.t("settings")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button(store.t("cancel")) { dismiss() }.accessibilityIdentifier("settings-close") }
+        }
+        .onDisappear { store.persistSettings() }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            if case .success(let url) = result {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) { store.importSources(data) }
+            }
+        }
+    }
+
+    private func tile(_ key: String, _ symbol: String, _ index: Int) -> some View {
+        let colors: [Color] = [.blue,.indigo,.pink,.teal,.orange]
+        return NavigationLink { page(key) } label: {
+            HStack(spacing: 9) {
+                Image(systemName: symbol).frame(width: 34,height: 34).foregroundStyle(.white)
+                    .background(colors[index % colors.count].gradient, in: RoundedRectangle(cornerRadius: 10))
+                Text(store.t(key)).font(.subheadline.bold()).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+            }.padding(12).frame(maxWidth: .infinity, minHeight: 74).glass()
+        }.buttonStyle(.plain).accessibilityIdentifier("settings-" + key)
+    }
+
+    @ViewBuilder private func page(_ key: String) -> some View {
+        switch key {
+        case "sources": SourcesView()
+        case "remote": RemoteView()
+        case "local": LocalFilesView()
+        default:
             Form {
-                Section(store.t("sources")) {
-                    NavigationLink(store.t("sources")) { SourcesView() }
-                        .accessibilityIdentifier("settings-sources")
-                }
-                Section(store.t("player")) {
-                    Picker(store.t("player"), selection: $engine) {
-                        Text(store.t("auto")).tag("auto")
-                        Text("AVPlayer").tag("av")
-                        Text("VLC").tag("vlc")
-                    }.accessibilityIdentifier("settings-engine")
-                    EqualizerPanel()
-                }
-                Section(store.t("language")) {
-                    Picker(store.t("language"), selection: $store.language) {
-                        Text("Русский").tag("ru")
-                        Text("English").tag("en")
-                        Text("Deutsch").tag("de")
-                        Text("Українська").tag("uk")
-                    }
-                    .accessibilityIdentifier("settings-language")
-                }
-                Section(store.t("theme")) {
-                    Picker(store.t("theme"), selection: $store.theme) {
-                        Text(store.t("neon")).tag("neon")
-                        Text(store.t("globus")).tag("globus")
-                        Text(store.t("ruby")).tag("ruby")
-                        Text(store.t("violet")).tag("violet")
-                        Text(store.t("ocean")).tag("ocean")
-                        Text(store.t("gold")).tag("gold")
-                    }
-                    Picker(store.t("appearance"), selection: $store.appearance) {
-                        Text(store.t("dark")).tag("dark")
-                        Text(store.t("light")).tag("light")
-                        Text(store.t("system")).tag("system")
-                    }
-                    Picker(store.t("classic"), selection: $store.shell) {
-                        Text(store.t("classic")).tag("classic")
-                        Text(store.t("vizo")).tag("vizo")
-                    }
+                switch key {
+                case "quick":
                     Picker(store.t("full"), selection: $store.mode) {
                         Text(store.t("full")).tag("full")
                         Text(store.t("lite")).tag("lite")
-                    }
-                }
-                Section(store.t("guide")) {
-                    Toggle(store.t("wifi"), isOn: $store.wifiOnly).accessibilityIdentifier("settings-wifi")
-                    Stepper("\(store.t("days")): \(store.keepDays)", value: $store.keepDays, in: 1...14)
-                        .accessibilityIdentifier("settings-days")
-                    Stepper(store.t("hours") + " · " + String(store.refreshHours), value: $store.refreshHours, in: 1...24)
-                        .accessibilityIdentifier("settings-refresh-hours")
-                }
-                Section(store.t("parental")) {
-                    if !store.parentalHash.isEmpty {
-                        SecureField(store.t("currentPin"), text: $currentPin).accessibilityIdentifier("settings-current-pin")
-                    }
-                    if store.parentalMatches(currentPin) {
-                    SecureField(store.t("pin"), text: $newPin).accessibilityIdentifier("settings-pin")
-                    Button(store.t("save")) { store.setParentalPin(newPin); currentPin = ""; newPin = "" }
-                        .accessibilityIdentifier("settings-pin-save")
-                    ForEach(Array(Set(store.channels.map(\.group))).sorted(), id: \.self) { group in
-                        Toggle(group, isOn: Binding(
-                            get: { !store.hiddenGroups.contains(group) },
-                            set: { on in
-                                if on { store.hiddenGroups.removeAll { $0 == group } }
-                                else if !store.hiddenGroups.contains(group) { store.hiddenGroups.append(group) }
-                            }
-                        ))
-                        Toggle(store.t("lock") + " · " + group, isOn: Binding(
-                            get: { store.lockedGroups.contains(group) },
-                            set: { on in
-                                if on && !store.lockedGroups.contains(group) { store.lockedGroups.append(group) }
-                                if !on { store.lockedGroups.removeAll { $0 == group } }
-                            }
-                        ))
-                    }
-                }
-                }
-                Section(store.t("local")) {
-                    NavigationLink(store.t("local")) { LocalFilesView() }
-                        .accessibilityIdentifier("settings-local")
-                }
-                Section(store.t("export")) {
-                    Text(store.t("credentials")).font(.footnote)
-                    Button(store.t("export")) { exportSources() }.accessibilityIdentifier("settings-export")
-                    if let exportURL {
-                        ShareLink(item: exportURL) { Text(store.t("export")) }
-                            .accessibilityIdentifier("settings-share")
-                    }
-                    Button(store.t("import")) { importing = true }.accessibilityIdentifier("settings-import")
-                }
-                Section(store.t("log")) {
-                    if store.log.isEmpty { Text(store.t("empty")) }
-                    ForEach(store.log, id: \.self) { Text($0).font(.footnote) }
-                }
-                Section {
-                    Button(store.t("profiles")) {
-                        store.currentProfile = nil
-                        dismiss()
-                    }
-                    .accessibilityIdentifier("settings-profiles")
+                    }.pickerStyle(.segmented)
+                    Toggle(store.t("startLive"), isOn: $startLive)
+                    Toggle(store.t("reduceMotion"), isOn: $reduceMotion)
+                    Toggle(store.t("preview"), isOn: Binding(get: { !noPreview }, set: { noPreview = !$0 }))
+                case "layout":
+                    Toggle(store.t("tile"), isOn: $tiles)
+                    Toggle(store.t("textSize"), isOn: $largerText)
+                case "audio": EqualizerPanel()
+                case "player": playerPage
+                case "language": languagePage
+                case "theme": themePage
+                case "guide": guidePage
+                case "parental": parentalPage
+                case "export": exportPage
+                case "log": logPage
+                case "about": aboutPage
+                case "start": startPage
+                default: EmptyView()
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(store.palette.bg)
-            .navigationTitle(store.t("settings")).navigationBarTitleDisplayMode(.inline)
-            .onDisappear { store.persistSettings() }
-            .toolbar { Button(store.t("cancel")) { dismiss() }.accessibilityIdentifier("settings-close") }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-                if case .success(let url) = result, let data = try? Data(contentsOf: url) {
-                    store.importSources(data)
-                }
+            .background(CanvasBackground())
+            .navigationTitle(store.t(key))
+            .onDisappear { store.persistSettings(); currentPin = ""; newPin = "" }
+        }
+    }
+
+    private var playerPage: some View {
+        Section(store.t("player")) {
+            Picker(store.t("player"), selection: $engine) {
+                Text(store.t("auto")).tag("auto")
+                Text("AVPlayer").tag("av")
+                Text("VLC").tag("vlc")
+            }.accessibilityIdentifier("settings-engine")
+            Toggle(store.t("preview"), isOn: Binding(get: { !noPreview }, set: { noPreview = !$0 })).accessibilityIdentifier("settings-preview")
+            EqualizerPanel()
+        }
+    }
+
+    private var languagePage: some View {
+        Section(store.t("language")) {
+            Picker(store.t("language"), selection: $store.language) {
+                Text("Русский").tag("ru")
+                Text("English").tag("en")
+                Text("Deutsch").tag("de")
+                Text("Українська").tag("uk")
             }
+            .accessibilityIdentifier("settings-language")
+        }
+    }
+
+    private var themePage: some View {
+        Section(store.t("theme")) {
+            LookSelector()
+            Picker(store.t("theme"), selection: $store.theme) {
+                Text(store.t("neon")).tag("neon")
+                Text(store.t("globus")).tag("globus")
+                Text(store.t("ruby")).tag("ruby")
+                Text(store.t("violet")).tag("violet")
+                Text(store.t("ocean")).tag("ocean")
+                Text(store.t("gold")).tag("gold")
+            }
+            Picker(store.t("appearance"), selection: $store.appearance) {
+                Text(store.t("dark")).tag("dark")
+                Text(store.t("light")).tag("light")
+                Text(store.t("system")).tag("system")
+            }
+            Picker(store.t("classic"), selection: $store.shell) {
+                Text(store.t("classic")).tag("classic")
+                Text(store.t("vizo")).tag("vizo")
+            }
+            .accessibilityIdentifier("settings-shell")
+            Picker(store.t("full"), selection: $store.mode) {
+                Text(store.t("full")).tag("full")
+                Text(store.t("lite")).tag("lite")
+            }.accessibilityIdentifier("settings-mode")
+        }
+    }
+
+    private var guidePage: some View {
+        Section(store.t("guide")) {
+            Text(store.t("events") + " · " + String(store.programmes.count))
+            Stepper(store.t("guideShift") + " · " + String(guideOffset), value: $guideOffset, in: -720...720, step: 15)
+            Button(store.t("refreshAll")) { Task { await store.refreshEnabled() } }.disabled(store.loading)
+            if store.loading { ProgressView() }
+            Button(store.t("guideClear"), role: .destructive) { store.clearGuide() }.disabled(store.programmes.isEmpty)
+            Toggle(store.t("wifi"), isOn: $store.wifiOnly).accessibilityIdentifier("settings-wifi")
+            Stepper("\(store.t("days")): \(store.keepDays)", value: $store.keepDays, in: 1...14)
+                .accessibilityIdentifier("settings-days")
+            Stepper(store.t("hours") + " · " + String(store.refreshHours), value: $store.refreshHours, in: 1...72)
+                .accessibilityIdentifier("settings-refresh-hours")
+        }
+    }
+
+    private var parentalPage: some View {
+        Section(store.t("parental")) {
+            if !store.parentalHash.isEmpty {
+                SecureField(store.t("currentPin"), text: $currentPin).accessibilityIdentifier("settings-current-pin")
+            }
+            if store.parentalMatches(currentPin) {
+            SecureField(store.t("pin"), text: $newPin).accessibilityIdentifier("settings-pin")
+            Button(store.t("save")) { store.setParentalPin(newPin); currentPin = ""; newPin = "" }
+                .accessibilityIdentifier("settings-pin-save")
+            if !store.parentalHash.isEmpty {
+                NavigationLink(store.t("channel")) { ChannelProtection() }
+                    .accessibilityIdentifier("settings-channel-lock")
+            }
+            ForEach(Array(Set(store.channels.map(\.group))).sorted(), id: \.self) { group in
+                Toggle(group, isOn: Binding(
+                    get: { !store.hiddenGroups.contains(group) },
+                    set: { on in
+                        if on { store.hiddenGroups.removeAll { $0 == group } }
+                        else if !store.hiddenGroups.contains(group) { store.hiddenGroups.append(group) }
+                    }
+                ))
+                if !store.parentalHash.isEmpty {
+                Toggle(store.t("lock") + " · " + group, isOn: Binding(
+                    get: { store.lockedGroups.contains(group) },
+                    set: { on in
+                        if on && !store.lockedGroups.contains(group) { store.lockedGroups.append(group) }
+                        if !on { store.lockedGroups.removeAll { $0 == group } }
+                    }
+                ))
+            }
+        }
+        }
+        }
+    }
+
+    private var exportPage: some View {
+        Section(store.t("export")) {
+            Text(store.t("credentials")).font(.footnote)
+            Button(store.t("export")) { exportSources() }.accessibilityIdentifier("settings-export")
+            if let exportURL {
+                ShareLink(item: exportURL) { Text(store.t("export")) }
+                    .accessibilityIdentifier("settings-share")
+            }
+            Button(store.t("import")) { importing = true }.accessibilityIdentifier("settings-import")
+        }
+    }
+
+    private var logPage: some View {
+        Section(store.t("log")) {
+            if !store.log.isEmpty { ShareLink(item: store.log.joined(separator: "\n")) { Text(store.t("shareLog")) } }
+            if store.log.isEmpty { Text(store.t("empty")) }
+            ForEach(store.log, id: \.self) { Text($0).font(.footnote) }
+        }
+    }
+
+    private var aboutPage: some View {
+        Section(store.t("about")) {
+            Text("SlyX Player " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
+            DisclosureGroup(store.t("change")) { Text(store.t("newFeatures")) }
+            Text("MobileVLCKit 3.7.5 · LGPL 2.1").font(.footnote)
+        }
+    }
+
+    private var startPage: some View {
+        Section(store.t("start")) {
+            if let profile = store.currentProfile, (profile.pin ?? "").isEmpty {
+                Toggle(store.t("profileAuto"), isOn: Binding(get: { autoProfile == profile.id }, set: { autoProfile = $0 ? profile.id : "" }))
+            }
+            HiddenProfiles()
+            Button(store.t("profiles")) {
+                store.currentProfile = nil
+                dismiss()
+            }
+            .accessibilityIdentifier("settings-profiles")
         }
     }
 
@@ -135,5 +267,40 @@ struct SettingsView: View {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("slyx-sources.json")
         guard (try? data.write(to: url, options: [.atomic, .completeFileProtection])) != nil else { return }
         exportURL = url
+    }
+}
+
+private struct ChannelProtection: View {
+    @EnvironmentObject var store: AppStore
+    @State private var query = ""
+
+    var body: some View {
+        List(store.channels.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { item in
+            VStack(alignment: .leading) {
+                Text(item.name).font(.headline)
+                Toggle(store.t("hide"), isOn: Binding(get: { item.hidden }, set: {
+                    store.setProtection(item, hidden: $0, locked: item.locked)
+                }))
+                Toggle(store.t("locked"), isOn: Binding(get: { item.locked }, set: {
+                    store.setProtection(item, hidden: item.hidden, locked: $0)
+                }))
+            }
+        }
+        .searchable(text: $query)
+        .navigationTitle(store.t("parental"))
+    }
+}
+
+private struct HiddenProfiles: View {
+    @EnvironmentObject var store: AppStore
+    var body: some View {
+        DisclosureGroup(store.t("hidden")) {
+            ForEach(store.profiles.filter { !$0.guest }) { profile in
+                Toggle(profile.name, isOn: Binding(get: { store.hiddenProfileIDs.contains(profile.id) }, set: { hidden in
+                    store.hiddenProfileIDs.removeAll { $0 == profile.id }
+                    if hidden { store.hiddenProfileIDs.append(profile.id) }
+                }))
+            }
+        }
     }
 }

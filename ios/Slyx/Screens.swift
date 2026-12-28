@@ -6,17 +6,22 @@ struct HomeView: View {
     @EnvironmentObject var store: AppStore
 
     var body: some View {
+        let visible = store.visibleChannels()
+        let byGroup = Dictionary(grouping: visible, by: \.group)
+        let byID = Dictionary(visible.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            LazyVStack(alignment: .leading, spacing: 16) {
                 header
-                if store.channels.isEmpty && store.movies.isEmpty {
+                QuickSections()
+                if store.loading { ProgressView() }
+                if visible.isEmpty && store.visibleMovies().isEmpty {
                     Text(store.t("needSource")).foregroundStyle(store.palette.secondary).padding()
                     NavigationLink(store.t("sources")) { SourcesView() }
                         .accessibilityIdentifier("home-sources")
                     Button(store.t("demo")) { Task { await store.loadDemo() } }
                         .accessibilityIdentifier("load-demo")
                 } else {
-                    if let first = store.visibleChannels().first {
+                    if let first = visible.first {
                         Button {
                             store.openChannel(first)
                         } label: {
@@ -34,19 +39,21 @@ struct HomeView: View {
                         }
                         .accessibilityIdentifier("home-banner")
                     }
+                    if !store.recent.isEmpty {
                     Text(store.t("continue")).font(.headline).foregroundStyle(store.palette.text)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
-                            ForEach(store.recent.compactMap { id in store.visibleChannels().first { $0.id == id } }) { ch in
+                            ForEach(store.recent.compactMap { id in byID[id] }) { ch in
                                 channelChip(ch)
                             }
                         }
                     }
-                    ForEach(groups, id: \.self) { group in
+                    }
+                    ForEach(byGroup.keys.sorted(), id: \.self) { group in
                         Text(group).font(.headline).foregroundStyle(store.palette.text)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
-                                ForEach(store.visibleChannels().filter { $0.group == group }.prefix(20)) { ch in
+                                ForEach((byGroup[group] ?? []).prefix(20)) { ch in
                                     channelChip(ch)
                                 }
                             }
@@ -56,20 +63,10 @@ struct HomeView: View {
             }
             .padding()
         }
-        .background(store.palette.bg)
+        .background(CanvasBackground())
     }
 
-    private var header: some View {
-        HStack {
-            Text(store.t("home")).font(.largeTitle.bold()).foregroundStyle(store.palette.text)
-            Spacer()
-            Button(store.t("settings")) { store.showSettings = true }.accessibilityIdentifier("home-settings")
-        }
-    }
-
-    private var groups: [String] {
-        Array(Set(store.visibleChannels().map(\.group))).sorted()
-    }
+    private var header: some View { SectionHeader(name: "home") }
 
     private func channelChip(_ ch: ChannelItem) -> some View {
         Button(ch.name) {
@@ -87,21 +84,19 @@ struct LiveView: View {
     @State private var query = ""
     @State private var group = ""
     @State private var sort = "default"
+    @AppStorage("tiles") private var tiles = false
     @State private var preview: ChannelItem?
+    @State private var schedule: ChannelItem?
+    @Environment(\.verticalSizeClass) private var heightClass
 
     var body: some View {
         VStack(alignment: .leading) {
-            HStack {
-                Text(store.t("live")).font(.title.bold()).foregroundStyle(store.palette.text)
-                Spacer()
-                Button(store.t("sources")) { store.showSettings = true }.accessibilityIdentifier("open-live-settings")
-            }
-            .padding(.horizontal)
+            SectionHeader(name: "live").padding(.horizontal)
             TextField(store.t("search"), text: $query)
                 .textFieldStyle(.roundedBorder)
                 .padding(.horizontal)
                 .accessibilityIdentifier("live-search")
-            Picker("sort", selection: $sort) {
+            Picker(store.t("sort"), selection: $sort) {
                 Text(store.t("standard")).tag("default")
                 Text(store.t("byName")).tag("name")
             }
@@ -116,38 +111,71 @@ struct LiveView: View {
                 }
                 .padding(.horizontal)
             }
-            if let preview {
-                Text(preview.name).foregroundStyle(store.palette.secondary).padding(.horizontal)
-                    .accessibilityIdentifier("channel-preview")
+            if let current = preview ?? filtered.first, store.mode != "lite", !store.showSettings, heightClass != .compact, store.canPreview(current) {
+                OnAirPreview(channel: current).padding(.horizontal, 12)
+                    .onChange(of: store.playing) { if $0 == nil { store.startPreview(current) } }
             }
+            if tiles || store.shell == "vizo" {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: store.shell == "vizo" ? 164 : 118))]) {
+                        ForEach(filtered) { ch in
+                            Button {
+                                preview = ch
+                                store.openChannel(ch)
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    StationIcon(channel: ch)
+                                    Text(ch.name).bold().lineLimit(2)
+                                    ProgrammeSummary(channel: ch)
+                                }.padding(10).frame(maxWidth: .infinity, minHeight: 140, alignment: .leading).glass()
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("live-" + ch.id)
+                            .contextMenu {
+                                Button(store.t("favorites")) { store.toggleFavorite(ch) }
+                                Button(store.t("program")) { schedule = ch }
+                            }
+                        }
+                    }.padding(.horizontal)
+                }
+            } else {
             List(filtered) { ch in
                 Button {
                     preview = ch
                     store.openChannel(ch)
                 } label: {
                     HStack {
-                        Text(ch.name).foregroundStyle(store.palette.text)
+                        StationIcon(channel: ch)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(ch.name).font(.headline).foregroundStyle(store.palette.text)
+                            ProgrammeSummary(channel: ch)
+                        }
                         Spacer()
                         if ch.favorite { Image(systemName: "star.fill").foregroundStyle(store.palette.accent) }
                         if ch.catchup { Text(store.t("archive")).font(.caption).foregroundStyle(store.palette.live) }
                     }
                 }
+                .listRowBackground(store.palette.card.opacity(0.68))
                 .accessibilityIdentifier("live-\(ch.id)")
                 .swipeActions {
                     Button(store.t("favorites")) { store.toggleFavorite(ch) }
+                    Button(store.t("program")) { schedule = ch }.tint(.indigo)
                 }
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            }
         }
-        .background(store.palette.bg)
+        .sheet(item: $schedule) { ch in NavigationStack { StationSchedule(channel: ch) } }
+        .background(CanvasBackground())
     }
 
     private var filtered: [ChannelItem] {
         var list = store.visibleChannels()
         if group == "__fav" { list = list.filter(\.favorite) }
-        if group == "__recent" { list = store.recent.compactMap { id in list.first { $0.id == id } } }
+        else if group == "__recent" { list = store.recent.compactMap { id in list.first { $0.id == id } } }
         else if !group.isEmpty { list = list.filter { $0.group == group } }
-        if !query.isEmpty { list = list.filter { $0.name.localizedCaseInsensitiveContains(query) } }
+        if !query.isEmpty { list = list.filter { $0.name.matchesQuery(query) } }
         if sort == "name" { list.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending } }
         return list
     }
@@ -166,15 +194,22 @@ struct GuideView: View {
     @State private var anchor = Date()
     @State private var query = ""
     @State private var archive = false
+    @State private var schedule: ChannelItem?
+    @State private var filter = ""
     private let hour: CGFloat = 172
 
     var body: some View {
         let start = floor(anchor.timeIntervalSince1970 / 3600) * 3600
         let now = Date().timeIntervalSince1970
-        let channels = store.visibleChannels().filter { (!archive || $0.catchup) && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }
+        let channels = filteredChannels()
+        let currentDate = Date(timeIntervalSince1970: start)
         VStack(spacing: 10) {
+            SectionHeader(name: "guide")
             HStack {
-                Text(store.t("guide")).font(.title2.bold())
+                if let current = channels.first {
+                    StationIcon(channel: current)
+                    VStack(alignment: .leading) { Text(current.name).font(.caption.bold()); ProgrammeSummary(channel: current) }
+                }
                 Spacer()
                 Button(store.t("archive")) {
                     archive.toggle()
@@ -182,15 +217,23 @@ struct GuideView: View {
                 }.accessibilityIdentifier("guide-archive")
             }
             TextField(store.t("search"), text: $query).textFieldStyle(.roundedBorder)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(["favorites","recent","all"], id: \.self) { key in
+                        Button(store.t(key)) { filter = key }.buttonStyle(.bordered).tint(filter == key ? .cyan : store.palette.secondary)
+                    }
+                    DatePicker("", selection: $anchor, displayedComponents: .date).labelsHidden().accessibilityLabel(store.t("guide"))
+                }
+            }
             HStack {
                 Button { anchor.addTimeInterval(-10800) } label: { Image(systemName: "chevron.left") }
                     .accessibilityLabel(store.t("prev")).accessibilityIdentifier("guide-prev")
                 Spacer()
-                Button(anchor.formatted(date: .abbreviated, time: .shortened)) { anchor = Date(); archive = false }
+                Button(currentDate.formatted(date: .abbreviated, time: .shortened)) { anchor = Date(); archive = false }
                     .accessibilityIdentifier("guide-now")
                 Spacer()
                 Button { anchor.addTimeInterval(10800) } label: { Image(systemName: "chevron.right") }
-                    .accessibilityLabel(store.t("next")).accessibilityIdentifier("guide-next")
+                    .accessibilityLabel(store.t("forward")).accessibilityIdentifier("guide-next")
             }.buttonStyle(.bordered)
             if channels.isEmpty { Text(store.t("empty")) }
             ScrollView(.horizontal) {
@@ -205,7 +248,7 @@ struct GuideView: View {
                         LazyVStack(spacing: 4) {
                             ForEach(channels) { ch in
                                 HStack(spacing: 0) {
-                                    Button(ch.name) { store.openChannel(ch) }
+                                    Button(ch.name) { schedule = ch }
                                         .font(.caption.bold()).lineLimit(3).frame(width: 110, alignment: .leading)
                                     timeline(ch, start, now)
                                 }
@@ -217,8 +260,19 @@ struct GuideView: View {
         }
         .padding(.horizontal, 12)
         .foregroundStyle(store.palette.text)
-        .background(store.palette.bg)
+        .background(CanvasBackground())
         .accessibilityIdentifier("guide-timeline")
+        .sheet(item: $schedule) { ch in NavigationStack { StationSchedule(channel: ch) } }
+    }
+
+    private func filteredChannels() -> [ChannelItem] {
+        let recent = Set(store.recent)
+        return store.visibleChannels().filter { ch in
+            if archive && !ch.catchup { return false }
+            if filter == "favorites" && !ch.favorite { return false }
+            if filter == "recent" && !recent.contains(ch.id) { return false }
+            return ch.name.matchesQuery(query) || store.guideIndex[ch.id]?.contains { $0.title.matchesQuery(query) } == true
+        }
     }
 
     private func timeline(_ ch: ChannelItem, _ start: Double, _ now: Double) -> some View {
@@ -230,7 +284,9 @@ struct GuideView: View {
                 let left = max(start, item.start)
                 let width = CGFloat((min(end, item.stop) - left) / 3600) * hour
                 let past = item.stop <= now
-                Button { store.openChannel(ch, programme: past ? item : nil) } label: {
+                Button {
+                    if item.start > now { schedule = ch } else { store.openChannel(ch, programme: past ? item : nil) }
+                } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.title).font(.caption.bold()).lineLimit(2)
                         Text(Date(timeIntervalSince1970: item.start), style: .time).font(.caption2)
@@ -241,7 +297,7 @@ struct GuideView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
-                .disabled(item.start > now || (past && !ch.catchup))
+                .disabled(past && !ch.catchup)
                 .accessibilityIdentifier("guide-" + item.id)
                 .offset(x: CGFloat((left - start) / 3600) * hour)
             }
@@ -262,11 +318,29 @@ struct LibraryView: View {
     @EnvironmentObject var store: AppStore
     var series: Bool
     @State private var opened: MovieItem?
+    @State private var group = ""
+    @State private var search = ""
+
+    private func filtered(_ all: [MovieItem]) -> [MovieItem] {
+        let values = all.filter { (group == "" || group == "__new" || $0.group == group) && $0.name.matchesQuery(search) }
+        return group == "__new" ? Array(values.suffix(100).reversed()) : values
+    }
 
     var body: some View {
         VStack(alignment: .leading) {
             Text(series ? store.t("series") : store.t("movies")).font(.title.bold()).foregroundStyle(store.palette.text).padding()
-            let items = store.movies.filter { $0.series == series }
+            let all = store.visibleMovies().filter { $0.series == series }
+            TextField(store.t("search"), text: $search).textFieldStyle(.roundedBorder).padding(.horizontal)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    Button(store.t(series ? "series" : "movies")) { group = "" }
+                    Button(store.t("latest")) { group = "__new" }
+                    ForEach(Set(all.map(\.group)).sorted(), id: \.self) { category in
+                        Button(category) { group = category }
+                    }
+                }.buttonStyle(.bordered).padding(.horizontal)
+            }
+            let items = filtered(all)
             if items.isEmpty {
                 Text(store.t("empty")).foregroundStyle(store.palette.secondary).padding()
             } else {
@@ -277,8 +351,12 @@ struct LibraryView: View {
                                 opened = item
                             } label: {
                                 VStack {
-                                    RoundedRectangle(cornerRadius: 8).fill(store.palette.card).frame(height: 140)
-                                    Text(item.name).font(.caption).foregroundStyle(store.palette.text).lineLimit(2)
+                                    AsyncImage(url: URL(string: item.poster)) { image in
+                                        image.resizable().scaledToFill()
+                                    } placeholder: {
+                                        ZStack { spectrum; Text(String(item.name.prefix(1))).font(.largeTitle.bold()).foregroundStyle(.white) }
+                                    }.frame(height: 162).clipShape(RoundedRectangle(cornerRadius: 14))
+                                    Text((item.watched ? "✓ " : "") + item.name).font(.caption).foregroundStyle(store.palette.text).lineLimit(2)
                                 }
                             }
                             .accessibilityIdentifier("movie-\(item.id)")
@@ -288,7 +366,7 @@ struct LibraryView: View {
                 }
             }
         }
-        .background(store.palette.bg)
+        .background(CanvasBackground())
         .sheet(item: $opened) { item in
             SeriesDetail(item: item, series: series)
                 .environmentObject(store)
@@ -304,17 +382,19 @@ struct SeriesDetail: View {
 
     private func launch(_ movie: MovieItem) {
         dismiss()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { store.playingMovie = movie }
+        Task { try? await Task.sleep(nanoseconds: 450_000_000); await store.launchVideo(movie, episode: series) }
     }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if !item.poster.isEmpty { AsyncImage(url: URL(string: item.poster)) { image in image.resizable().scaledToFit() } placeholder: { ProgressView() }.frame(maxHeight: 290).clipShape(RoundedRectangle(cornerRadius: 16)) }
                 Text(item.name).font(.title.bold())
                 Text(item.plot.isEmpty ? item.group : item.plot)
                 if !series {
                     Button(store.t("continue")) { launch(item) }
                         .accessibilityIdentifier("play-movie")
+                    DownloadButton(movie: item)
                 }
                 Button(store.t("watched")) { store.markWatched(item) }
                     .accessibilityIdentifier("mark-watched")
@@ -328,7 +408,7 @@ struct SeriesDetail: View {
                         ForEach(list.filter { $0.season == season }) { episode in
                         Button("S\(episode.season)E\(episode.number) \(episode.title)") {
                             UserDefaults.standard.set(episode.id, forKey: store.episodeKey(item.id))
-                            launch(MovieItem(id: episode.id, name: episode.title, group: item.group, url: episode.url, poster: item.poster, plot: item.plot, series: false, watched: false, position: 0))
+                            launch(MovieItem(id: episode.id, name: "S\(episode.season)E\(episode.number) " + episode.title, group: item.group, url: episode.url, poster: item.poster, plot: item.plot, series: false, watched: false, position: 0))
                         }
                         .accessibilityIdentifier("episode-\(episode.id)")
                     }
@@ -338,7 +418,7 @@ struct SeriesDetail: View {
                     if let next = list.dropFirst(index + 1).first {
                         Button(store.t("next")) {
                             UserDefaults.standard.set(next.id, forKey: store.episodeKey(item.id))
-                            launch(MovieItem(id: next.id, name: next.title, group: item.group, url: next.url, poster: item.poster, plot: "", series: false, watched: false, position: 0))
+                            launch(MovieItem(id: next.id, name: "S\(next.season)E\(next.number) " + next.title, group: item.group, url: next.url, poster: item.poster, plot: "", series: false, watched: false, position: 0))
                         }
                         .accessibilityIdentifier("next-episode")
                     }
@@ -361,15 +441,15 @@ struct SearchView: View {
                 .padding()
                 .accessibilityIdentifier("global-search")
             List {
-                ForEach(store.visibleChannels().filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { ch in
+                ForEach(store.visibleChannels().filter { query.isEmpty || $0.name.matchesQuery(query) }) { ch in
                     Button(ch.name) { store.openChannel(ch) }
                 }
-                ForEach(store.movies.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { m in
+                ForEach(store.visibleMovies().filter { query.isEmpty || $0.name.matchesQuery(query) }) { m in
                     NavigationLink(m.name) { SeriesDetail(item: m, series: m.series) }
                 }
             }
         }
-        .background(store.palette.bg)
+        .background(CanvasBackground())
     }
 }
 
@@ -384,14 +464,14 @@ struct SourcesView: View {
                 VStack(alignment: .leading) {
                     Text(source.name).font(.headline)
                     Text(source.enabled ? store.t("enabled") : store.t("disabled")).font(.caption)
-                    HStack {
+                    VStack(alignment: .leading, spacing: 12) {
                         Button(store.t("refresh")) { Task { message = await store.checkAndSave(source) } }
                             .accessibilityIdentifier("refresh-source")
                         Button(store.t("edit")) { editing = source }
                             .accessibilityIdentifier("edit-source")
-                        Button(source.enabled ? store.t("enabled") : store.t("disabled")) { store.setEnabled(source, !source.enabled) }
+                        Button(source.enabled ? store.t("turnOff") : store.t("turnOn")) { store.setEnabled(source, !source.enabled) }
                             .accessibilityIdentifier("toggle-source")
-                        Button(store.t("delete"), role: .destructive) { store.deleteSource(source) }
+                        Button(store.t("delete"), role: .destructive) { store.deleteSource(source) }.disabled(store.loading)
                             .accessibilityIdentifier("delete-source")
                     }
                 }
@@ -429,6 +509,7 @@ struct SourceEditor: View {
                     Text(store.t("xtream")).tag("xtream")
                     Text(store.t("stalker")).tag("stalker")
                 }
+                .pickerStyle(.segmented)
                 .accessibilityIdentifier("source-kind")
                 TextField(source.kind == "m3u" ? store.t("url") : source.kind == "xtream" ? store.t("server") : store.t("portal"), text: $source.url)
                     .textInputAutocapitalization(.never)
@@ -439,9 +520,9 @@ struct SourceEditor: View {
                 }
                 if source.kind == "stalker" {
                     TextField(store.t("mac"), text: $source.mac).accessibilityIdentifier("source-mac")
-                    Button("MAC") { source.mac = randomMac() }.accessibilityIdentifier("generate-mac")
+                    Button(store.t("generate")) { source.mac = randomMac() }.accessibilityIdentifier("generate-mac")
                     TextField(store.t("model"), text: $source.model)
-                    TextField("Serial", text: $source.serial)
+                    TextField(store.t("serial"), text: $source.serial)
                 }
                 if source.kind == "m3u" {
                     Button(store.t("file")) { importing = true }.accessibilityIdentifier("source-file")
@@ -449,11 +530,13 @@ struct SourceEditor: View {
                 TextField("XMLTV", text: Binding(get: { source.epgUrls.joined(separator: ",") }, set: { source.epgUrls = $0.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) } })).textInputAutocapitalization(.never).accessibilityIdentifier("source-epg")
                 Toggle(store.t("enabled"), isOn: $source.enabled)
                 Toggle(store.t("refresh"), isOn: $source.refreshOnLaunch)
-                if let status { Text(status).foregroundStyle(.red) }
+                if store.loading { ProgressView() }
+                if let status { Text(status).foregroundStyle(status == "OK" ? Color.green : Color.red) }
                 Button(store.t("check")) {
                     if source.kind == "stalker" && source.mac.isEmpty { source.mac = randomMac() }
                     Task { status = await store.checkAndSave(source, checkOnly: true) ?? "OK" }
                 }
+                .disabled(store.loading)
                 .accessibilityIdentifier("source-check")
                 Button(store.t("save")) {
                     Task {
@@ -462,10 +545,13 @@ struct SourceEditor: View {
                         if err == nil { onClose() }
                     }
                 }
+                .disabled(store.loading)
                 .accessibilityIdentifier("source-save")
             }
+            .scrollContentBackground(.hidden)
+            .background(CanvasBackground())
             .navigationTitle(store.t("sources")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button(store.t("cancel"), action: onClose) }
+            .toolbar { Button(store.t("cancel"), action: onClose).accessibilityIdentifier("source-cancel") }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
                 if case .success(let url) = result {
                     let accessed = url.startAccessingSecurityScopedResource()

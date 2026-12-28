@@ -26,9 +26,25 @@ object SlyxBridge {
         return encode(playlist.channels, playlist.movies, playlist.series, playlist.header.epgUrls)
     }
 
+    fun xmlGuide(text: String): String = try {
+        val guide = buildJsonArray {
+            com.yai.player.core.xmltv.XmltvParser.parse(ByteArrayInput(text.encodeToByteArray())) { p ->
+                add(buildJsonObject {
+                    put("channelId", JsonPrimitive(p.channelId))
+                    put("title", JsonPrimitive(p.title))
+                    put("detail", JsonPrimitive(p.description.orEmpty()))
+                    put("start", JsonPrimitive(p.startMillis / 1000))
+                    put("stop", JsonPrimitive((p.stopMillis ?: (p.startMillis + 3600000)) / 1000))
+                    put("id", JsonPrimitive(p.startMillis.toString()))
+                })
+            }
+        }
+        guide.toString()
+    } catch (_: Exception) { "[]" }
+
     private val network by lazy { HttpEngine() }
 
-    // Only opaque identifiers cross back from the catalogue for playback.
+    // Credentials stay in the request. Never return network error messages to the UI.
     suspend fun provider(config: String, action: String, key: String, command: String,
                          start: Long, duration: Long, event: String): String = withContext(Dispatchers.Default) {
         try {
@@ -44,6 +60,11 @@ object SlyxBridge {
                 serialNumber = field("serial").ifBlank { null }, model = field("model").ifBlank { null }), network)
             when (action) {
                 "series" -> encode(emptyList(), emptyList(), listOf(client.seriesDetails(Series(key, name))), emptyList())
+                "movie" -> client.streamLink(StreamRequest.MovieStream(Movie(key, name, cmd = command))).url
+                "episode" -> {
+                    val ep = Episode(key, "", 1, 1, cmd = command)
+                    client.streamLink(StreamRequest.EpisodeStream(ep)).url
+                }
                 "link" -> {
                     val channel = Channel(key, name, cmd = command, catchup = Catchup(CatchupType.DEFAULT))
                     val request = if (duration > 0) StreamRequest.Archive(channel, start, duration,
@@ -53,8 +74,8 @@ object SlyxBridge {
                 }
                 else -> {
                     val channels = client.channels(null)
-                    val movies = if (xt) runCatching { client.movies(null) }.getOrDefault(emptyList()) else emptyList()
-                    val shows = if (xt) runCatching { client.series(null) }.getOrDefault(emptyList()) else emptyList()
+                    val movies = runCatching { client.movies(null) }.getOrDefault(emptyList())
+                    val shows = runCatching { client.series(null) }.getOrDefault(emptyList())
                     val urls = if (client is XtreamClient) listOf(XtreamUrls.xmltv(client.source)) else emptyList()
                     val guide = if (client is StalkerClient) runCatching { client.epgInfo(72).values.flatten() }
                         .getOrDefault(emptyList()) else emptyList()
@@ -97,8 +118,8 @@ object SlyxBridge {
                         put("id", JsonPrimitive(m.id))
                         put("name", JsonPrimitive(m.name))
                         put("group", JsonPrimitive(m.group ?: m.categoryId ?: ""))
-                        put("url", JsonPrimitive(m.url ?: ""))
-                        put("plot", JsonPrimitive(m.plot.orEmpty()))
+                        put("url", JsonPrimitive(m.url ?: m.cmd ?: ""))
+                        put("plot", JsonPrimitive(listOfNotNull(m.year?.toString(), m.genre, m.plot).joinToString(" · ")))
                         put("poster", JsonPrimitive(m.poster ?: ""))
                     })
                 }
@@ -109,6 +130,7 @@ object SlyxBridge {
                         put("id", JsonPrimitive(s.id))
                         put("name", JsonPrimitive(s.name))
                         put("group", JsonPrimitive(s.group ?: s.categoryId ?: ""))
+                        put("plot", JsonPrimitive(listOfNotNull(s.year?.toString(), s.genre, s.plot).joinToString(" · ")))
                         put("poster", JsonPrimitive(s.poster ?: ""))
                         put("episodes", buildJsonArray {
                             for (season in s.seasons) {
@@ -119,7 +141,7 @@ object SlyxBridge {
                                         put("season", JsonPrimitive(season.number))
                                         put("number", JsonPrimitive(ep.number))
                                         put("title", JsonPrimitive(ep.title ?: ""))
-                                        put("url", JsonPrimitive(ep.url ?: ""))
+                                        put("url", JsonPrimitive(ep.url ?: ep.cmd ?: ""))
                                     })
                                 }
                             }

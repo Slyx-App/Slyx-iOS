@@ -35,6 +35,13 @@ final class SlyxUITests: XCTestCase {
         add.tap()
         XCTAssertTrue(app.textFields["source-url"].waitForExistence(timeout: 5))
         attach(app, name: "source-editor")
+        app.buttons["Stalker"].tap()
+        XCTAssertTrue(app.textFields["source-mac"].waitForExistence(timeout: 8))
+        attach(app, name: "source-stalker")
+        app.buttons["generate-mac"].tap()
+        app.buttons["Xtream"].tap()
+        XCTAssertTrue(app.textFields["source-login"].waitForExistence(timeout: 8))
+        attach(app, name: "source-xtream")
     }
 
     func testAddCheckSaveChannelsPlayback() throws {
@@ -55,9 +62,10 @@ final class SlyxUITests: XCTestCase {
         let url = app.textFields["source-url"]
         url.tap()
         url.typeText(server.playlistURL)
-        app.swipeUp()
+        if !app.buttons["source-check"].isHittable { app.swipeUp() }
         app.buttons["source-check"].tap()
         XCTAssertTrue(app.staticTexts["OK"].waitForExistence(timeout: 12))
+        if !app.buttons["source-save"].isHittable { app.swipeUp() }
         app.buttons["source-save"].tap()
         XCTAssertTrue(app.buttons["add-source"].waitForExistence(timeout: 12))
         if app.buttons["BackButton"].waitForExistence(timeout: 3) {
@@ -70,7 +78,7 @@ final class SlyxUITests: XCTestCase {
         }
         XCTAssertTrue(app.buttons["tab-live"].waitForExistence(timeout: 5))
         app.buttons["tab-live"].tap()
-        let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-'")).firstMatch
+        let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-' AND identifier CONTAINS '|'")).firstMatch
         XCTAssertTrue(channel.waitForExistence(timeout: 8))
         channel.tap()
         XCTAssertTrue(app.buttons["player-play"].waitForExistence(timeout: 8))
@@ -89,8 +97,9 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(demo.waitForExistence(timeout: 5))
         demo.tap()
         app.buttons["tab-live"].tap()
-        let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-' AND identifier != 'live-settings'")).firstMatch
-        XCTAssertTrue(channel.waitForExistence(timeout: 5))
+        let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-m3u:'")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 15))
+        attach(app, name: "live")
         channel.tap()
         XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 8))
         _ = app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 18)
@@ -123,7 +132,123 @@ final class SlyxUITests: XCTestCase {
         app.buttons["tab-search"].tap()
         XCTAssertTrue(app.textFields["global-search"].waitForExistence(timeout: 5))
         app.buttons["tab-series"].tap()
+        attach(app, name: "shows")
         app.buttons["tab-movies"].tap()
+        attach(app, name: "movies")
+    }
+
+    private func startDemo() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset"]
+        app.launch()
+        app.buttons["profile-guest"].tap()
+        app.buttons["load-demo"].tap()
+        XCTAssertTrue(app.buttons["home-banner"].waitForExistence(timeout: 20))
+        attach(app, name: "home-content")
+        return app
+    }
+
+    func testSourceLifecycle() {
+        let app = startDemo()
+        app.buttons["home-settings"].tap()
+        app.buttons["settings-sources"].tap()
+        app.buttons["edit-source"].tap()
+        XCTAssertTrue(app.textFields["source-url"].waitForExistence(timeout: 8))
+        app.buttons["source-cancel"].tap()
+        app.buttons["toggle-source"].tap()
+        attach(app, name: "source-disabled")
+        app.buttons["toggle-source"].tap()
+        app.buttons["refresh-source"].tap()
+        XCTAssertTrue(app.buttons["delete-source"].waitForExistence(timeout: 8))
+        app.buttons["delete-source"].tap()
+        XCTAssertFalse(app.buttons["edit-source"].exists)
+    }
+
+    func testSeriesNavigation() {
+        let app = startDemo()
+        app.buttons["tab-series"].tap()
+        let show = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'movie-'")).firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 8))
+        show.tap()
+        let episodes = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'episode-'"))
+        XCTAssertTrue(episodes.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(episodes.count, 3)
+        attach(app, name: "series")
+        episodes.firstMatch.tap()
+        XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 8))
+        app.buttons["player-close"].tap()
+        show.tap()
+        app.buttons["next-episode"].tap()
+        XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'S1E2 '")).firstMatch.exists)
+        app.buttons["player-close"].tap()
+        app.buttons["tab-movies"].tap()
+        show.tap()
+        app.buttons["mark-watched"].tap()
+        app.buttons["play-movie"].tap()
+        XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 8))
+    }
+
+    func testProfileAndSearch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset"]
+        app.launch()
+        let name = app.textFields["new-profile-name"]
+        name.tap()
+        name.typeText("Test")
+        let pin = app.secureTextFields["new-profile-pin"]
+        pin.tap()
+        let temporary = String(Int.random(in: 1000...9999))
+        pin.typeText(temporary)
+        app.buttons["add-profile"].tap()
+        app.buttons.matching(NSPredicate(format: "label == 'Test'")).firstMatch.tap()
+        let field = app.alerts.secureTextFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6))
+        field.tap()
+        field.typeText(temporary)
+        app.alerts.buttons["Проверить"].tap()
+        XCTAssertTrue(app.buttons["load-demo"].waitForExistence(timeout: 8))
+        app.buttons["load-demo"].tap()
+        XCTAssertTrue(app.buttons["home-banner"].waitForExistence(timeout: 15))
+        app.buttons["tab-search"].tap()
+        let search = app.textFields["global-search"]
+        search.tap()
+        search.typeText("SlyX")
+        attach(app, name: "search")
+    }
+
+    func testRemoteAndThemes() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset"]
+        app.launch()
+        app.buttons["look-vizo"].tap()
+        attach(app, name: "welcome-vizo")
+        app.buttons["open-remote"].tap()
+        XCTAssertTrue(app.textFields["remote-host"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["remote-connect"].isEnabled)
+        attach(app, name: "remote")
+    }
+
+    func testSettingsPages() {
+        let app = startDemo()
+        app.buttons["home-settings"].tap()
+        for key in ["quick", "theme", "player", "guide", "language", "parental", "local", "log", "about"] {
+            let item = app.buttons["settings-" + key]
+            if !item.isHittable { app.swipeUp() }
+            XCTAssertTrue(item.waitForExistence(timeout: 8), key)
+            item.tap()
+            attach(app, name: "settings-" + key)
+            if key == "guide" {
+                app.switches["settings-wifi"].tap()
+                app.switches["settings-wifi"].tap()
+            }
+            if key == "player" {
+                app.switches["settings-preview"].tap()
+                app.switches["settings-preview"].tap()
+            }
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        app.buttons["settings-close"].tap()
     }
 
     func testVLCTransportStream() { verifyVideo("ts") }
@@ -142,6 +267,9 @@ final class SlyxUITests: XCTestCase {
         if app.buttons["player-eq"].exists {
             app.buttons["player-eq"].tap()
             XCTAssertTrue(app.switches["eq-toggle"].waitForExistence(timeout: 5))
+            app.switches["eq-toggle"].tap()
+            XCTAssertTrue(app.switches["eq-clarity"].waitForExistence(timeout: 6))
+            app.switches["eq-clarity"].tap()
             attach(app, name: "equalizer-" + ext)
         }
     }

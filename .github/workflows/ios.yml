@@ -11,7 +11,7 @@ jobs:
     # arm64-метки macos-latest, macos-15 и macos-26 несколько раз не выдали runner:
     # «The job was not acquired by Runner of type hosted even after multiple attempts».
     runs-on: macos-15-intel
-    timeout-minutes: 90
+    timeout-minutes: 135
     steps:
       - uses: actions/checkout@v4
 
@@ -87,13 +87,7 @@ jobs:
             xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PHONE_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -parallel-testing-enabled NO -only-testing:SlyxUITests -skip-testing:SlyxUITests/SlyxUITests/testPadSidebar -resultBundlePath TestResults.xcresult
           }
           status=0
-          if ! run_tests; then
-            echo "Повтор UI-тестов после сбоя"
-            xcrun simctl shutdown all || true
-            xcrun simctl boot "${PHONE_SIM}" || true
-            sleep 10
-            run_tests || status=1
-          fi
+          run_tests || status=1
           rm -rf reports/screens
           mkdir -p reports/screens
           if [ -d TestResults.xcresult ]; then
@@ -110,8 +104,10 @@ jobs:
         if: always()
         run: |
           xcrun simctl boot "${PHONE_SIM}" || true
+          xcrun simctl bootstatus "${PHONE_SIM}" -b
           APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'Slyx.app' -path '*Debug-iphonesimulator*' | head -n 1)
           test -n "$APP"
+          xcrun simctl uninstall booted app.slyx.player || true
           xcrun simctl install booted "$APP"
           START=$(python3 - <<'PY'
           import time

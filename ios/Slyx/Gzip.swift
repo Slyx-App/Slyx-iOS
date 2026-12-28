@@ -7,6 +7,7 @@ enum Gzip {
         guard data.count >= 2, data[data.startIndex] == 0x1F, data[data.startIndex + 1] == 0x8B else {
             return data
         }
+        guard data.count <= Int(UInt32.max) else { throw URLError(.dataLengthExceedsMaximum) }
         var stream = z_stream()
         var status = inflateInit2_(&stream, 15 + 32, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
         guard status == Z_OK else { throw URLError(.cannotDecodeContentData) }
@@ -29,6 +30,7 @@ enum Gzip {
                     return chunk - Int(stream.avail_out)
                 }
                 if produced > 0 {
+                    guard output.count + produced <= 256 * 1024 * 1024 else { throw URLError(.dataLengthExceedsMaximum) }
                     output.append(contentsOf: buffer.prefix(produced))
                 }
                 if status == Z_STREAM_END { break }
