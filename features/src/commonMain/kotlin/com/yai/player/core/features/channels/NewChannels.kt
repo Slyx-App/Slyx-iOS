@@ -68,7 +68,8 @@ object NewChannels {
             // Если больше половины списка новые — это другой плейлист, а не обновление каналов
             if (potentialNewKeys.size <= currentSet.size / 2) {
                 for (key in potentialNewKeys) {
-                    if (resultAdded.putIfAbsent(key, now) == null) {
+                    if (key !in resultAdded) {
+                        resultAdded[key] = now
                         newlyAdded.add(key)
                         freshCount++
                     }

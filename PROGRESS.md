@@ -12,7 +12,8 @@
 | 1.1 Ядро в commonMain | готово | `./gradlew jvmTest` зелёный. Сеть — Ktor, даты — kotlinx-datetime, gzip/хеши/кодировки — свой код и expect/actual. OkHttp остался только в тестах (MockWebServer). |
 | 1.2 Цели iosArm64 / iosSimulatorArm64 | не проверено | Цели объявлены, модуль `shared` собирает статический `SlyxCore`. На этой Linux-машине Apple-цели не компилируются; `:shared:compileKotlinJvm` и `jvmTest` зелёные. Сборка фреймворка — в ios.yml. |
 | 1.3 Проект ios/ | не проверено | SwiftUI, обоснование в reports/ui-choice.md. На Linux Xcode нет, сборка приложения не запускалась. |
-| 1.4 .github/workflows/ios.yml | в работе | macos-15 получил runner. Тесты ядра упали: `KotlinSourceSet with name 'iosMain' not found`. В корневом build.gradle.kts iosMain создаётся явно, Darwin подключён к iosArm64Main и iosSimulatorArm64Main. Повторная сборка ещё не получена. |
+| 1.2 Цели iosArm64 / iosSimulatorArm64 | в работе | На macos-15 `jvmTest` прошёл. Сборка фреймворка упала: в commonMain были JVM-методы `putIfAbsent` и `String(CharArray)`. Они заменены. Повторная линковка ещё не получена. |
+| 1.4 .github/workflows/ios.yml | в работе | Runner macos-15. Последний прогон: тесты ядра зелёные, `:shared:linkDebugFrameworkIosSimulatorArm64` красный из-за JVM API в общем коде. Приложение ещё не собиралось. |
 | 2.1 Экран «Кто смотрит?» | не начато | |
 | 2.2 Добавление плейлиста | не начато | |
 | 2.3 Проверка и управление источниками | не начато | |

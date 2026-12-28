@@ -60,13 +60,14 @@ class EpgChannelMatcher(channels: Iterable<XmltvChannel>) {
 
     init {
         for (channel in channels) {
-            byId.putIfAbsent(channel.id, channel.id)
-            byLowerId.putIfAbsent(channel.id.lowercase(), channel.id)
+            if (channel.id !in byId) byId[channel.id] = channel.id
+            val lowerId = channel.id.lowercase()
+            if (lowerId !in byLowerId) byLowerId[lowerId] = channel.id
         }
         // названия — вторым проходом, чтобы совпадение по названию не перебивало чужой id
         for (channel in channels) {
             for (name in channel.displayNames) {
-                ChannelNameNormalizer.normalize(name).takeIf { it.isNotEmpty() }?.let { byName.putIfAbsent(it, channel.id) }
+                ChannelNameNormalizer.normalize(name).takeIf { it.isNotEmpty() }?.let { if (it !in byName) byName[it] = channel.id }
             }
         }
     }

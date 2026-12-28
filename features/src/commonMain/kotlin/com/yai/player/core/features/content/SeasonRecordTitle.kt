@@ -15,7 +15,7 @@ object SeasonRecordTitle {
     private val SEASON = Regex("""\[S(\d{1,3})(?:E\d{1,4})?]""", RegexOption.IGNORE_CASE)
 
     private const val MIN_BASE = 3
-    private val ALT_TITLE = String(charArrayOf(' ', '/', ' '))
+    private val ALT_TITLE = charArrayOf(' ', '/', ' ').concatToString()
     /** Начала подзаголовков сезонов («: Отель», « — Культ» и т.п.). */
     private val SUBTITLE_STARTS = listOf(":", " :", ".", " - ", " — ", " – ", "—", "–", " (")
 
@@ -99,7 +99,7 @@ object SeasonRecordTitle {
                 g = mutableListOf()
                 groups.add(g)
                 byKey[r.key] = g
-                if (left != r.key && left.length >= MIN_BASE) byKey.putIfAbsent(left, g)
+                if (left != r.key && left.length >= MIN_BASE && left !in byKey) byKey[left] = g
             }
             g.add(r)
         }
