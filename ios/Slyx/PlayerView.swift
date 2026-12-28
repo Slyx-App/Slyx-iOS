@@ -31,8 +31,12 @@ struct PlayerView: View {
                 })
                 .onTapGesture { if !locked { overlay.toggle() } }
             if overlay && !locked {
-                overlayBody
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                VStack {
+                    headerBar
+                    Spacer()
+                    controlBar
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if locked {
                 VStack {
@@ -48,31 +52,33 @@ struct PlayerView: View {
         .statusBarHidden(true)
     }
 
-    private var overlayBody: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.title3.bold())
-                }
-                .accessibilityIdentifier("player-close")
-                .accessibilityLabel(store.t("cancel"))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline).lineLimit(1)
-                    Text(engineName).font(.caption).foregroundStyle(.white.opacity(0.7))
-                }
-                Spacer()
-                if isLive {
-                    Text("Live").font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Color.red).clipShape(Capsule())
-                }
+    private var headerBar: some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.left").font(.title3.bold())
             }
-            .padding(.horizontal)
-            .padding(.top, 12)
+            .accessibilityIdentifier("player-close")
+            .accessibilityLabel(store.t("cancel"))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline).lineLimit(1)
+                Text(engineName).font(.caption).foregroundStyle(.white.opacity(0.7))
+            }
             Spacer()
+            if isLive {
+                Text("Live").font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(Color.red).clipShape(Capsule())
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal)
+        .padding(.top, 12)
+    }
+
+    private var controlBar: some View {
+        VStack(spacing: 8) {
             if !status.isEmpty {
-                Text(status).frame(maxWidth: .infinity)
+                Text(status).foregroundStyle(.white)
                 Button(store.t("retry")) { start() }.accessibilityIdentifier("player-retry")
-                    .frame(maxWidth: .infinity)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
@@ -94,11 +100,7 @@ struct PlayerView: View {
             .padding(.bottom, 16)
         }
         .foregroundStyle(.white)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            LinearGradient(colors: [.black.opacity(0.55), .clear, .black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-        )
+        .background(Color.black.opacity(0.45))
     }
 
     private func control(_ icon: String, _ id: String, action: @escaping () -> Void) -> some View {

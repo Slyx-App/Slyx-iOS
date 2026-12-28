@@ -1,7 +1,7 @@
 channels=50000
 movies=100000
-parseMs=27367
-writeMs=2478
-readMs=961
-totalMs=31465
-memoryMB=207
+parseMs=20959
+writeMs=1637
+readMs=884
+totalMs=23821
+memoryMB=206
