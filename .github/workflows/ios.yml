@@ -8,7 +8,8 @@ on:
 
 jobs:
   ios:
-    runs-on: macos-latest
+    # macos-latest дважды не выдал runner: «The job was not acquired by Runner of type hosted».
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -26,21 +27,45 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
-      - name: Доступные симуляторы
-        run: xcrun simctl list devices available
+      - name: Выбрать симуляторы
+        run: |
+          xcrun simctl list devices available
+          python3 - <<'PY'
+          import json, subprocess, os
+          raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
+          data = json.loads(raw)
+          phone = pad = None
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for device in devices:
+                  name = device.get("name", "")
+                  if device.get("isAvailable") is False:
+                      continue
+                  if phone is None and name.startswith("iPhone"):
+                      phone = name
+                  if pad is None and name.startswith("iPad"):
+                      pad = name
+          if not phone or not pad:
+              raise SystemExit(f"simulator not found: phone={phone} pad={pad}")
+          with open(os.environ["GITHUB_ENV"], "a") as fh:
+              fh.write(f"PHONE_SIM={phone}\nPAD_SIM={pad}\n")
+          print(phone)
+          print(pad)
+          PY
 
       - name: Сборка под симулятор iPhone
         run: |
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'platform=iOS Simulator,name=iPhone 17' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PHONE_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO build
 
       - name: Сборка под симулятор iPad
         run: |
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PAD_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO build
 
       - name: UI-тесты и снимки
         run: |
           set -o pipefail
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'platform=iOS Simulator,name=iPhone 17' -configuration Debug CODE_SIGNING_ALLOWED=NO test -only-testing:SlyxUITests -resultBundlePath TestResults.xcresult
+          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PHONE_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -only-testing:SlyxUITests -resultBundlePath TestResults.xcresult
           mkdir -p reports/screens
           xcrun xcresulttool export attachments --path TestResults.xcresult --output-path reports/screens
 
