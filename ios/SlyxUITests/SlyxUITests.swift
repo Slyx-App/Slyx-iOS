@@ -58,7 +58,15 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["OK"].waitForExistence(timeout: 12))
         app.buttons["source-save"].tap()
         XCTAssertTrue(app.buttons["add-source"].waitForExistence(timeout: 12))
-        app.buttons["settings-close"].tap()
+        if app.buttons["BackButton"].waitForExistence(timeout: 3) {
+            app.buttons["BackButton"].tap()
+        }
+        if app.buttons["settings-close"].waitForExistence(timeout: 3) {
+            app.buttons["settings-close"].tap()
+        } else {
+            app.swipeDown()
+        }
+        XCTAssertTrue(app.buttons["tab-live"].waitForExistence(timeout: 5))
         app.buttons["tab-live"].tap()
         let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-'")).firstMatch
         XCTAssertTrue(channel.waitForExistence(timeout: 8))

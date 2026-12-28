@@ -41,6 +41,7 @@ struct PlayerView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
             .gesture(DragGesture().onEnded { value in
                 guard !locked, isLive else { return }
@@ -48,16 +49,6 @@ struct PlayerView: View {
                 if value.translation.width > 40 { zap(-1) }
             })
             .onTapGesture { if !locked { overlay.toggle() } }
-            if overlay && !locked {
-                VStack(spacing: 0) {
-                    headerBar
-                    Spacer()
-                    controlBar
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .zIndex(2)
-                .allowsHitTesting(true)
-            }
             if locked {
                 VStack {
                     Spacer()
@@ -66,6 +57,12 @@ struct PlayerView: View {
                         .accessibilityIdentifier("player-unlock")
                 }
             }
+        }
+        .safeAreaInset(edge: .top) {
+            if overlay && !locked { headerBar }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if overlay && !locked { controlBar }
         }
         .onAppear { start(); tick() }
         .onDisappear { ticking = false; player.pause(); vlc.stop() }
@@ -91,7 +88,9 @@ struct PlayerView: View {
         }
         .foregroundStyle(.white)
         .padding(.horizontal)
-        .padding(.top, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black.opacity(0.55))
     }
 
     private var controlBar: some View {

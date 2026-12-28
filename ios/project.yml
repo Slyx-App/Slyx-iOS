@@ -26,12 +26,15 @@ targets:
       base:
         INFOPLIST_FILE: Slyx/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        FRAMEWORK_SEARCH_PATHS:
+        FRAMEWORK_SEARCH_PATHS: $(inherited)
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]":
           - $(inherited)
-          - $(SRCROOT)/../shared/build/bin/iosSimulatorArm64/debugFramework
-          - $(SRCROOT)/../shared/build/bin/iosX64/debugFramework
-          - $(SRCROOT)/../shared/build/bin/iosArm64/debugFramework
           - $(SRCROOT)/../shared/build/bin/iosArm64/releaseFramework
+          - $(SRCROOT)/../shared/build/bin/iosArm64/debugFramework
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]":
+          - $(inherited)
+          - $(SRCROOT)/../shared/build/bin/iosX64/debugFramework
+          - $(SRCROOT)/../shared/build/bin/iosSimulatorArm64/debugFramework
         OTHER_LDFLAGS: ["$(inherited)", "-lz", "-lsqlite3", "-framework", "SlyxCore", "-lc++"]
         LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/Frameworks"]
   SlyxUITests:

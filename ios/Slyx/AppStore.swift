@@ -60,6 +60,8 @@ final class AppStore: ObservableObject {
     func persistSettings() { save() }
 
     func runBenchmark() async {
+        let marker = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("slyx-benchmark.txt")
+        try? "benchmark=started\n".write(to: marker, atomically: true, encoding: .utf8)
         let started = Date()
         var text = "#EXTM3U\n"
         text.reserveCapacity(4_000_000)
@@ -70,7 +72,7 @@ final class AppStore: ObservableObject {
             text += "#EXTINF:-1 group-title=\"Фильмы\",Фильм \(i)\nhttps://example.invalid/movie/\(i).mp4\n"
         }
         let parsedAt = Date()
-        let parsed = PlaylistParser.parse(text)
+        let parsed = await Task.detached { PlaylistParser.parse(text) }.value
         let parseMs = Int(Date().timeIntervalSince(parsedAt) * 1000)
         let writeAt = Date()
         catalog.replace(profile: "bench", channels: parsed.channels, movies: parsed.movies)
