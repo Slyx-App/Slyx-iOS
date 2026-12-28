@@ -133,6 +133,12 @@ final class AppStore: ObservableObject {
         save()
     }
 
+    func setEnabled(_ source: SourceRecord, _ enabled: Bool) {
+        guard let idx = sources.firstIndex(where: { $0.id == source.id }) else { return }
+        sources[idx].enabled = enabled
+        save()
+    }
+
     func toggleFavorite(_ channel: ChannelItem) {
         guard let i = channels.firstIndex(where: { $0.id == channel.id }) else { return }
         channels[i].favorite.toggle()
@@ -239,17 +245,17 @@ final class AppStore: ObservableObject {
         if urlString == "demo" { return Self.demoPlaylist }
         if urlString.hasPrefix("file:") || urlString.hasPrefix("/") {
             let path = urlString.hasPrefix("file:") ? URL(string: urlString)!.path : urlString
-            return try String(contentsOfFile: path, encoding: .utf8)
+            let data = try Data(contentsOf: URL(fileURLWithPath: path))
+            let plain = data.starts(with: [0x1F, 0x8B]) ? try Gzip.decompress(data) : data
+            return String(data: plain, encoding: .utf8) ?? String(data: plain, encoding: .isoLatin1) ?? ""
         }
         guard let url = URL(string: urlString) else { throw URLError(.badURL) }
         let (data, response) = try await URLSession.shared.data(from: url)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw URLError(.badServerResponse)
         }
-        if data.starts(with: [0x1F, 0x8B]) {
-            throw URLError(.cannotDecodeContentData)
-        }
-        return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) ?? ""
+        let plain = data.starts(with: [0x1F, 0x8B]) ? try Gzip.decompress(data) : data
+        return String(data: plain, encoding: .utf8) ?? String(data: plain, encoding: .isoLatin1) ?? ""
     }
 
     private func parseXmltv(_ xml: String, channels: [ChannelItem]) -> [ProgrammeItem] {
@@ -276,7 +282,7 @@ final class AppStore: ObservableObject {
             case NSURLErrorTimedOut: return "Сервер не ответил вовремя."
             case NSURLErrorUserAuthenticationRequired: return "Неверный логин, пароль или MAC."
             case NSURLErrorBadURL: return "Адрес записан неверно."
-            case NSURLErrorCannotDecodeContentData: return "Сжатый файл .gz пока открывается после распаковки на стороне источника."
+            case NSURLErrorCannotDecodeContentData: return "Не удалось распаковать сжатый файл."
             default: return "Не удалось открыть источник. Проверьте адрес и доступ."
             }
         }

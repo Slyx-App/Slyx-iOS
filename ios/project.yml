@@ -22,6 +22,7 @@ targets:
       base:
         INFOPLIST_FILE: Slyx/Info.plist
         GENERATE_INFOPLIST_FILE: NO
+        OTHER_LDFLAGS: ["$(inherited)", "-lz", "-lsqlite3"]
   SlyxUITests:
     type: bundle.ui-testing
     platform: iOS

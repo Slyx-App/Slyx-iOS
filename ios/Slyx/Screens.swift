@@ -277,8 +277,13 @@ struct SourcesView: View {
                     Text(source.enabled ? store.t("enabled") : store.t("cancel")).font(.caption)
                     HStack {
                         Button(store.t("refresh")) { Task { message = await store.checkAndSave(source) } }
+                            .accessibilityIdentifier("refresh-source")
                         Button(store.t("add")) { editing = source }
+                            .accessibilityIdentifier("edit-source")
+                        Button(source.enabled ? store.t("enabled") : store.t("cancel")) { store.setEnabled(source, !source.enabled) }
+                            .accessibilityIdentifier("toggle-source")
                         Button(store.t("delete"), role: .destructive) { store.deleteSource(source) }
+                            .accessibilityIdentifier("delete-source")
                     }
                 }
             }
@@ -351,8 +356,19 @@ struct SourceEditor: View {
             .toolbar { Button(store.t("cancel"), action: onClose) }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
                 if case .success(let url) = result {
-                    source.url = url.path
-                    source.name = source.name.isEmpty ? url.lastPathComponent : source.name
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    let dest = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                        .appendingPathComponent("imports", isDirectory: true)
+                    try? FileManager.default.createDirectory(at: dest, withIntermediateDirectories: true)
+                    let copy = dest.appendingPathComponent(url.lastPathComponent)
+                    try? FileManager.default.removeItem(at: copy)
+                    if (try? FileManager.default.copyItem(at: url, to: copy)) != nil {
+                        source.url = copy.path
+                        source.name = source.name.isEmpty ? url.lastPathComponent : source.name
+                    } else {
+                        status = "Не удалось прочитать выбранный файл."
+                    }
                 }
             }
         }
