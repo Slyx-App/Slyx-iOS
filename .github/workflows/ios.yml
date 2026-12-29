@@ -67,7 +67,7 @@ jobs:
 
       - name: Подготовить тесты для отдельных симуляторов
         run: |
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath TestBuild CODE_SIGNING_ALLOWED=NO build-for-testing
+          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath TestBuild ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build-for-testing
           tar -cf simulator.tar -C TestBuild/Build Products
 
       - uses: actions/upload-artifact@v4
