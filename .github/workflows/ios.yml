@@ -87,6 +87,7 @@ jobs:
       - name: UI-тесты и снимки
         run: |
           set -o pipefail
+          xcrun simctl bootstatus "${PHONE_SIM}" -b
           run_tests() {
             rm -rf TestResults.xcresult
             xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PHONE_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -parallel-testing-enabled NO -only-testing:SlyxUITests -skip-testing:SlyxUITests/SlyxUITests/testPadSidebar -resultBundlePath TestResults.xcresult
@@ -98,6 +99,8 @@ jobs:
           if [ -d TestResults.xcresult ]; then
             xcrun xcresulttool export attachments --path TestResults.xcresult --output-path reports/screens || true
           fi
+          xcrun simctl shutdown "${PHONE_SIM}" || true
+          xcrun simctl bootstatus "${PAD_SIM}" -b
           xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PAD_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -parallel-testing-enabled NO -only-testing:SlyxUITests/SlyxUITests/testPadSidebar -resultBundlePath PadResults.xcresult || status=1
           if [ -d PadResults.xcresult ]; then
             xcrun xcresulttool export attachments --path PadResults.xcresult --output-path reports/screens/ipad
