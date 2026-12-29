@@ -11,7 +11,7 @@ jobs:
     # arm64-метки macos-latest, macos-15 и macos-26 несколько раз не выдали runner:
     # «The job was not acquired by Runner of type hosted even after multiple attempts».
     runs-on: macos-15-intel
-    timeout-minutes: 180
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -49,102 +49,110 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
-      - name: Выбрать симуляторы
+      - name: Неподписанный ipa
         run: |
-          xcrun simctl list devices available
-          python3 - <<'PY'
-          import json, subprocess, os
-          raw = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
-          data = json.loads(raw)
-          phone = pad = None
-          for runtime, devices in data.get("devices", {}).items():
-              if "iOS" not in runtime:
-                  continue
-              for device in devices:
-                  name = device.get("name", "")
-                  if device.get("isAvailable") is False:
-                      continue
-                  if phone is None and name.startswith("iPhone"):
-                      phone = name
-                  if pad is None and name.startswith("iPad"):
-                      pad = name
-          if not phone or not pad:
-              raise SystemExit(f"simulator not found: phone={phone} pad={pad}")
-          with open(os.environ["GITHUB_ENV"], "a") as fh:
-              fh.write(f"PHONE_SIM={phone}\nPAD_SIM={pad}\n")
-          print(phone)
-          print(pad)
-          PY
+          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'Slyx.app' -path '*Release-iphoneos*' | head -n 1)
+          test -n "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -r Slyx-unsigned.ipa Payload
 
-      - name: Сборка под симулятор iPhone
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evidence-ipa
+          path: Slyx-unsigned.ipa
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Подготовить тесты для отдельных симуляторов
         run: |
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PHONE_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath TestBuild CODE_SIGNING_ALLOWED=NO build-for-testing
+          tar -cf simulator.tar -C TestBuild/Build Products
 
-      - name: Сборка под симулятор iPad
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-build
+          path: simulator.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  checks:
+    needs: ios
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [phone, playback, ipad, benchmark]
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    env:
+      SUITE: ${{ matrix.suite }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulator-build
+      - name: Подготовить симулятор
+        timeout-minutes: 12
         run: |
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PAD_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO build
+          tar -xf simulator.tar
+          mkdir -p result/reports/screens
+          runtime=$(xcrun simctl list devices available -j | python3 -c 'import json,sys,os
+          model = "iPad" if os.environ["SUITE"] == "ipad" else "iPhone"
+          devices = json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for key, group in devices.items() if "iOS" in key for d in group if d["name"].startswith(model) and d["isAvailable"]))')
+          echo "SIM=$runtime" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$runtime" -b
 
-      - name: UI-тесты и снимки iPhone
-        id: phone_tests
-        timeout-minutes: 75
+      - name: UI-тесты и снимки
+        if: matrix.suite != 'benchmark'
+        timeout-minutes: 65
         run: |
           set -o pipefail
-          xcrun simctl bootstatus "${PHONE_SIM}" -b
-          run_tests() {
-            rm -rf TestResults.xcresult
-            xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PHONE_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -test-timeouts-enabled YES -default-test-execution-time-allowance 420 -parallel-testing-enabled NO -only-testing:SlyxUITests -skip-testing:SlyxUITests/SlyxUITests/testPadSidebar -resultBundlePath TestResults.xcresult
-          }
-          status=0
-          run_tests || status=1
-          rm -rf reports/screens
-          mkdir -p reports/screens
-          if [ -d TestResults.xcresult ]; then
-            xcrun xcresulttool export attachments --path TestResults.xcresult --output-path reports/screens || true
-          fi
-          xcrun simctl shutdown "${PHONE_SIM}" || true
-          exit $status
+          plan=$(find Products -name '*.xctestrun' -print -quit)
+          test -f "$plan"
+          args=()
+          while read -r method; do
+            case "$method" in
+              testPadSidebar) group=ipad ;;
+              test*VLC*|testLegacy*|testChannel*|testDemo*|testLocal*|testSeries*|testAddCheck*|testGuide*) group=playback ;;
+              *) group=phone ;;
+            esac
+            if [[ "$group" == "$SUITE" ]]; then
+              args+=("-only-testing:SlyxUITests/SlyxUITests/$method")
+            fi
+          done < <(sed -nE 's/^[[:space:]]*func (test[A-Za-z0-9_]+)\(.*/\1/p' ios/SlyxUITests/SlyxUITests.swift)
+          count=${#args[@]}
+          test "$count" -gt 0
+          printf '%s\n' "${args[@]}"
+          xcodebuild test-without-building -xctestrun "$plan" -destination "platform=iOS Simulator,id=$SIM" -test-timeouts-enabled YES -default-test-execution-time-allowance 420 -parallel-testing-enabled NO "${args[@]}" -resultBundlePath Suite.xcresult | tee "$RUNNER_TEMP/suite.log"
+          grep -Eq "Executed $count tests?, with 0 failures" "$RUNNER_TEMP/suite.log"
 
-      - name: UI-тесты и снимки iPad
-        if: ${{ !cancelled() && steps.phone_tests.outcome != 'skipped' }}
-        timeout-minutes: 18
+      - name: Выгрузить снимки даже при ошибке теста
+        if: always() && matrix.suite != 'benchmark'
+        timeout-minutes: 5
         run: |
-          status=0
-          mkdir -p reports/screens
-          xcrun simctl shutdown "${PHONE_SIM}" || true
-          xcrun simctl bootstatus "${PAD_SIM}" -b
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PAD_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -test-timeouts-enabled YES -default-test-execution-time-allowance 420 -parallel-testing-enabled NO -only-testing:SlyxUITests/SlyxUITests/testPadSidebar -resultBundlePath PadResults.xcresult || status=1
-          if [ -d PadResults.xcresult ]; then
-            xcrun xcresulttool export attachments --path PadResults.xcresult --output-path reports/screens/ipad
-          fi
-          xcrun simctl shutdown "${PAD_SIM}" || true
-          exit $status
-
-      - name: Сохранить снимки до замеров и сборки IPA
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: slyx-screens
-          path: reports/screens
-          if-no-files-found: warn
-          retention-days: 7
+          test -d Suite.xcresult
+          dest="result/reports/screens/$SUITE"
+          xcrun xcresulttool export attachments --path Suite.xcresult --output-path "$dest"
+          test -s "$dest/manifest.json"
 
       - name: Замер большого плейлиста и холодного старта
-        timeout-minutes: 16
-        if: always()
+        if: matrix.suite == 'benchmark'
+        timeout-minutes: 22
         run: |
-          xcrun simctl boot "${PHONE_SIM}" || true
-          xcrun simctl bootstatus "${PHONE_SIM}" -b
-          APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'Slyx.app' -path '*Debug-iphonesimulator*' | head -n 1)
+          APP="$PWD/Products/Debug-iphonesimulator/Slyx.app"
+          cd result
           test -n "$APP"
-          xcrun simctl uninstall booted app.slyx.player || true
-          xcrun simctl install booted "$APP"
+          xcrun simctl uninstall "$SIM" app.slyx.player || true
+          xcrun simctl install "$SIM" "$APP"
           START=$(python3 - <<'PY'
           import time
           print(int(time.time() * 1000))
           PY
           )
-          xcrun simctl launch booted app.slyx.player -slyx-reset
-          DATA=$(xcrun simctl get_app_container booted app.slyx.player data)
+          xcrun simctl launch "$SIM" app.slyx.player -slyx-reset
+          DATA=$(xcrun simctl get_app_container "$SIM" app.slyx.player data)
           for i in $(seq 1 20); do
             if [ -f "$DATA/Documents/slyx-launch.txt" ]; then
               break
@@ -167,9 +175,9 @@ jobs:
           } > reports/launch.txt
           cat reports/launch.txt
           grep -q "^launchToFirstScreenMs=" reports/launch.txt
-          xcrun simctl terminate booted app.slyx.player || true
-          xcrun simctl launch booted app.slyx.player -slyx-benchmark
-          DATA=$(xcrun simctl get_app_container booted app.slyx.player data)
+          xcrun simctl terminate "$SIM" app.slyx.player || true
+          xcrun simctl launch "$SIM" app.slyx.player -slyx-benchmark
+          DATA=$(xcrun simctl get_app_container "$SIM" app.slyx.player data)
           for i in $(seq 1 240); do
             if [ -f "$DATA/Documents/slyx-benchmark.txt" ] && grep -q '^channels=' "$DATA/Documents/slyx-benchmark.txt"; then
               break
@@ -181,25 +189,26 @@ jobs:
           grep -qx channels=50000 reports/benchmark.txt
           grep -qx movies=100000 reports/benchmark.txt
 
-      - name: Неподписанный ipa
-        if: always()
-        run: |
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
-          APP=$(find ~/Library/Developer/Xcode/DerivedData -name 'Slyx.app' -path '*Release-iphoneos*' | head -n 1)
-          test -n "$APP"
-          mkdir -p Payload
-          cp -R "$APP" Payload/
-          zip -r Slyx-unsigned.ipa Payload
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
+          name: evidence-${{ matrix.suite }}
+          path: result
+          retention-days: 3
+          if-no-files-found: error
+
+  bundle:
+    needs: [ios, checks]
+    if: always() && needs.ios.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: evidence-*
+          merge-multiple: true
+          path: output
+      - uses: actions/upload-artifact@v4
+        with:
           name: slyx-ios
-          path: |
-            Slyx-unsigned.ipa
-            reports/screens
-            reports/benchmark.txt
-            reports/launch.txt
-            TestResults.xcresult
-            PadResults.xcresult
-          if-no-files-found: warn
+          path: output
+          if-no-files-found: error
