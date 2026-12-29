@@ -20,7 +20,8 @@ final class AppStore: ObservableObject {
     @Published var sources: [SourceRecord] = [] { didSet { updateIndex() } }
     @Published var channels: [ChannelItem] = [] { didSet { updateIndex() } }
     @Published var movies: [MovieItem] = [] { didSet { updateIndex() } }
-    @Published var programmes: [ProgrammeItem] = []
+    @Published var programmes: [ProgrammeItem] = [] { didSet { guideRevision = UUID() } }
+    private(set) var guideRevision = UUID()
     @Published var recent: [String] = []
     @Published var language = "ru"
     @Published var theme = "neon"

@@ -8,6 +8,7 @@ struct CatalogIndex {
     var byID = [String: ChannelItem]()
     var groups = [String: [ChannelItem]]()
     var names = [String]()
+    var protectionGroups = [String]()
     var films = [MovieItem]()
     var shows = [MovieItem]()
     var filmGroups = [String]()
@@ -29,6 +30,7 @@ struct CatalogIndex {
             result.groups[item.group, default: []].append(item)
         }
         result.names = result.groups.keys.sorted()
+        result.protectionGroups = Set(channels.map(\.group)).sorted()
         var films = Set<String>(), shows = Set<String>()
         for item in movies where !hidden.contains(item.group) && enabled(item.id) {
             result.videos.append(item)

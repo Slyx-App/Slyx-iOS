@@ -11,7 +11,7 @@ jobs:
     # arm64-метки macos-latest, macos-15 и macos-26 несколько раз не выдали runner:
     # «The job was not acquired by Runner of type hosted even after multiple attempts».
     runs-on: macos-15-intel
-    timeout-minutes: 135
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
 
@@ -84,13 +84,15 @@ jobs:
         run: |
           xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PAD_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO build
 
-      - name: UI-тесты и снимки
+      - name: UI-тесты и снимки iPhone
+        id: phone_tests
+        timeout-minutes: 75
         run: |
           set -o pipefail
           xcrun simctl bootstatus "${PHONE_SIM}" -b
           run_tests() {
             rm -rf TestResults.xcresult
-            xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PHONE_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -parallel-testing-enabled NO -only-testing:SlyxUITests -skip-testing:SlyxUITests/SlyxUITests/testPadSidebar -resultBundlePath TestResults.xcresult
+            xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PHONE_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -test-timeouts-enabled YES -default-test-execution-time-allowance 420 -parallel-testing-enabled NO -only-testing:SlyxUITests -skip-testing:SlyxUITests/SlyxUITests/testPadSidebar -resultBundlePath TestResults.xcresult
           }
           status=0
           run_tests || status=1
@@ -100,15 +102,34 @@ jobs:
             xcrun xcresulttool export attachments --path TestResults.xcresult --output-path reports/screens || true
           fi
           xcrun simctl shutdown "${PHONE_SIM}" || true
+          exit $status
+
+      - name: UI-тесты и снимки iPad
+        if: ${{ !cancelled() && steps.phone_tests.outcome != 'skipped' }}
+        timeout-minutes: 18
+        run: |
+          status=0
+          mkdir -p reports/screens
+          xcrun simctl shutdown "${PHONE_SIM}" || true
           xcrun simctl bootstatus "${PAD_SIM}" -b
-          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PAD_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -parallel-testing-enabled NO -only-testing:SlyxUITests/SlyxUITests/testPadSidebar -resultBundlePath PadResults.xcresult || status=1
+          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination "platform=iOS Simulator,name=${PAD_SIM}" -configuration Debug CODE_SIGNING_ALLOWED=NO test -test-timeouts-enabled YES -default-test-execution-time-allowance 420 -parallel-testing-enabled NO -only-testing:SlyxUITests/SlyxUITests/testPadSidebar -resultBundlePath PadResults.xcresult || status=1
           if [ -d PadResults.xcresult ]; then
             xcrun xcresulttool export attachments --path PadResults.xcresult --output-path reports/screens/ipad
           fi
           xcrun simctl shutdown "${PAD_SIM}" || true
           exit $status
 
+      - name: Сохранить снимки до замеров и сборки IPA
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slyx-screens
+          path: reports/screens
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Замер большого плейлиста и холодного старта
+        timeout-minutes: 16
         if: always()
         run: |
           xcrun simctl boot "${PHONE_SIM}" || true

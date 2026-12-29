@@ -4,6 +4,11 @@ import XCTest
 import UIKit
 
 final class SlyxUITests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+    }
+
     func testGuestOpensHomeAndSettings() {
         let app = XCUIApplication()
         app.launchArguments = ["-slyx-reset"]
@@ -268,6 +273,9 @@ final class SlyxUITests: XCTestCase {
                     XCTAssertTrue(control.isSelected)
                 }
             }
+            if key == "language" {
+                XCTAssertTrue(app.descendants(matching: .any)["settings-language"].exists)
+            }
             if key == "guide" {
                 toggleTwice(app.switches["settings-wifi"])
                 XCTAssertTrue(app.descendants(matching: .any)["guide-mode"].exists)
@@ -278,6 +286,7 @@ final class SlyxUITests: XCTestCase {
             if key == "player" {
                 toggleTwice(app.switches["settings-preview"])
                 XCTAssertTrue(app.descendants(matching: .any)["settings-engine"].exists)
+                XCTAssertTrue(app.descendants(matching: .any)["reconnect-count"].exists)
             }
             if key == "export" {
                 app.buttons["settings-export"].tap()
@@ -323,6 +332,7 @@ final class SlyxUITests: XCTestCase {
         app.buttons["settings-quick"].tap()
         app.segmentedControls["quick-mode"].buttons.element(boundBy: 1).tap()
         app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.segmentedControls["lite-mode"].waitForExistence(timeout: 8))
         attach(app, name: "lite-settings")
         app.buttons["settings-close"].tap()
         XCTAssertFalse(app.buttons["tab-movies"].exists)
@@ -334,6 +344,30 @@ final class SlyxUITests: XCTestCase {
         attach(app, name: "lite-guide")
         app.buttons["lite-settings"].tap()
         XCTAssertTrue(app.textFields["settings-search"].waitForExistence(timeout: 8))
+    }
+
+    func testDirectNavigationAndFeaturedChannel() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-slyx-reset"]
+        app.launch()
+        app.buttons["open-settings"].tap()
+        XCTAssertTrue(app.buttons["settings-quick"].waitForExistence(timeout: 10))
+        app.buttons["settings-close"].tap()
+        app.buttons["profile-guest"].tap()
+        app.buttons["home-sources"].tap()
+        XCTAssertTrue(app.buttons["add-source"].waitForExistence(timeout: 8))
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["load-demo"].tap()
+        let heart = app.buttons["home-favorite"].firstMatch
+        XCTAssertTrue(heart.waitForExistence(timeout: 20))
+        heart.tap()
+        app.buttons["quick-favorites"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'collection-'")).firstMatch.waitForExistence(timeout: 10))
+        attach(app, name: "favorite-content")
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["home-banner"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 10))
+        app.buttons["player-close"].tap()
     }
 
     func testHomeShortcuts() {

@@ -269,7 +269,7 @@ struct SettingsView: View {
                 .accessibilityIdentifier("settings-pin-save")
             NavigationLink(store.t("channel")) { ChannelProtection() }
                     .accessibilityIdentifier("settings-channel-lock")
-            ForEach(Array(Set(store.channels.map(\.group))).sorted(), id: \.self) { group in
+            ForEach(store.index.protectionGroups, id: \.self) { group in
                 Toggle(store.groupName(group), isOn: Binding(
                     get: { !store.hiddenGroups.contains(group) },
                     set: { on in
@@ -353,8 +353,10 @@ private struct ChannelProtection: View {
     @EnvironmentObject var store: AppStore
     @State private var query = ""
 
+    @State private var results = [ChannelItem]()
+
     var body: some View {
-        List(store.channels.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }) { item in
+        List(query.isEmpty ? store.channels : results) { item in
             VStack(alignment: .leading) {
                 Text(item.name).font(.headline)
                 Toggle(store.t("hide"), isOn: Binding(get: { item.hidden }, set: {
@@ -368,6 +370,14 @@ private struct ChannelProtection: View {
             }
         }
         .searchable(text: $query)
+        .scrollContentBackground(.hidden).background(CanvasBackground())
+        .task(id: [query, store.index.identity.uuidString]) {
+            guard !query.isEmpty else { results = []; return }
+            let needle = query, channels = store.channels
+            do { try await Task.sleep(nanoseconds: 120_000_000) } catch { return }
+            let filtered = await Task.detached { channels.filter { $0.name.matchesQuery(needle) } }.value
+            if !Task.isCancelled { results = filtered }
+        }
         .navigationTitle(store.t("parental"))
     }
 }

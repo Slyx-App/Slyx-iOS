@@ -19,7 +19,7 @@ struct QuickSections: View {
                 entry("multi","square.grid.2x2") { MultiScreen() }
                 entry("remote","appletvremote.gen1") { RemoteView() }
                 entry("local","folder") { LocalFilesView() }
-                entry("audio","slider.horizontal.3") { EqualizerPanel() }
+                entry("audio","slider.horizontal.3") { ScrollView { EqualizerPanel() }.background(CanvasBackground()).navigationTitle(store.t("audio")) }
             }
         }
     }
@@ -35,24 +35,43 @@ struct ChannelCollection: View {
     @EnvironmentObject var store: AppStore
     let mode: String
 
-    private var channels: [ChannelItem] {
-        let visible = store.visibleChannels()
-        if mode == "favorites" { return visible.filter(\.favorite) }
-        if mode == "recent" {
-            let lookup = Dictionary(visible.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            return store.recent.compactMap { lookup[$0] }
-        }
-        return visible.filter { item in
-            let words = [item.group, item.name, store.currentProgramme(item.id)?.title ?? ""].joined(separator: " ")
-            return ["sport","спорт","football","футбол","hockey","хоккей","tennis"].contains { words.matchesQuery($0) }
-        }
+    @State private var groups = [String: [ChannelItem]]()
+    @State private var loading = true
+    @State private var minute = 0
+
+    private func reload() async {
+        let index = store.index
+        let recent = store.recent
+        let guide = store.guideIndex
+        let selection = mode
+        let now = Date().timeIntervalSince1970
+        let result = await Task.detached(priority: .userInitiated) { () -> [String: [ChannelItem]] in
+            if selection == "recent" {
+                let items = recent.compactMap { index.byID[$0] }
+                return items.isEmpty ? [:] : ["": items]
+            }
+            var sections = [String: [ChannelItem]]()
+            let sports = ["sport","спорт","football","футбол","hockey","хоккей","tennis"]
+            for item in index.channels {
+                if selection == "favorites" {
+                    guard item.favorite else { continue }
+                } else {
+                    let event = guide[item.id]?.first { $0.start <= now && now < $0.stop }
+                    let fields = [item.group, item.name, event?.title ?? ""].joined(separator: " ")
+                    guard sports.contains(where: { fields.matchesQuery($0) }) else { continue }
+                }
+                sections[item.group,default: []].append(item)
+            }
+            return sections
+        }.value
+        if !Task.isCancelled { groups = result; loading = false }
     }
+
     var body: some View {
-        let items = channels
-        let groups = Dictionary(grouping: items, by: { mode == "recent" ? "" : $0.group })
         ScrollView {
             LazyVStack(alignment: .leading) {
-                if items.isEmpty { Text(store.t("empty")).padding() }
+                if loading { ProgressView() }
+                else if groups.isEmpty { Text(store.t("empty")).padding() }
                 ForEach(groups.keys.sorted(), id: \.self) { name in
                     if !name.isEmpty { Text(store.groupName(name)).font(.headline) }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))]) {
@@ -63,12 +82,22 @@ struct ChannelCollection: View {
                                     Text(ch.name).bold().lineLimit(2)
                                     ProgrammeSummary(channel: ch)
                                 }.padding(12).frame(maxWidth: .infinity, minHeight: 125, alignment: .leading).glass()
-                            }.buttonStyle(.plain)
+                            }.buttonStyle(.plain).accessibilityIdentifier("collection-" + ch.id)
                         }
                     }
                 }
             }.padding()
         }.navigationTitle(store.t(mode)).background(CanvasBackground())
+        .task(id: [mode, store.index.identity.uuidString, store.guideRevision.uuidString, String(minute)] + store.recent) {
+            await reload()
+        }
+        .task(id: mode) {
+            guard mode == "sport" else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 60_000_000_000) } catch { return }
+                minute += 1
+            }
+        }
     }
 }
 
@@ -76,8 +105,8 @@ struct MultiScreen: View {
     @EnvironmentObject var store: AppStore
     @State private var selected: [ChannelItem] = []
     @State private var audible: String?
+    @State private var sources = [ChannelItem]()
     var body: some View {
-        let sources = store.visibleChannels().filter { !$0.locked && !store.lockedGroups.contains($0.group) && $0.url.lowercased().contains(".m3u8") }
         VStack {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: selected.count < 2 ? 1 : 2)) {
                 ForEach(selected) { item in
@@ -90,7 +119,7 @@ struct MultiScreen: View {
             }
             if sources.isEmpty { Text(store.t("multiHint")).padding() }
             List(sources) { ch in
-                let active = selected.contains(ch)
+                let active = selected.contains { $0.id == ch.id }
                 Button {
                     if active {
                         selected.removeAll { $0.id == ch.id }
@@ -104,6 +133,19 @@ struct MultiScreen: View {
                 }.disabled(!active && selected.count >= 4)
             }.scrollContentBackground(.hidden)
         }.navigationTitle(store.t("multi")).background(CanvasBackground())
+        .task(id: [store.index.identity.uuidString] + store.lockedGroups) {
+            let index = store.index
+            let blocked = Set(store.lockedGroups)
+            selected.removeAll { item in
+                guard let updated = index.byID[item.id] else { return true }
+                return updated.locked || blocked.contains(updated.group) || updated.url != item.url
+            }
+            if !selected.contains(where: { $0.id == audible }) { audible = selected.first?.id }
+            let filtered = await Task.detached {
+                index.channels.filter { !$0.locked && !blocked.contains($0.group) && $0.url.lowercased().contains(".m3u8") }
+            }.value
+            if !Task.isCancelled { sources = filtered }
+        }
     }
 }
 

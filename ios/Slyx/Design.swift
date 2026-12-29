@@ -203,7 +203,7 @@ struct HomeHero: View {
     var body: some View {
         TabView(selection: $selected) {
             ForEach(channels.indices, id: \.self) { i in
-                slide(channels[i]).tag(i)
+                slide(channels[i]).tag(i).accessibilityHidden(i != selected)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -237,7 +237,7 @@ struct HomeHero: View {
                     }.accessibilityIdentifier("home-banner")
                     Button { store.toggleFavorite(channel) } label: {
                         Image(systemName: channel.favorite ? "heart.fill" : "heart").frame(width: 46,height: 46).glass(24)
-                    }.accessibilityLabel(store.t("favorites")).accessibilityIdentifier("home-favorite")
+                    }.accessibilityLabel(store.t("favorites")).accessibilityIdentifier("home-favorite").accessibilityAddTraits(channel.favorite ? .isSelected : [])
                     HStack(spacing: 5) {
                         ForEach(channels.indices,id: \.self) { i in
                             Capsule().fill(i == selected ? Color.cyan : Color.white.opacity(0.38))
