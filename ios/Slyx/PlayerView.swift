@@ -24,7 +24,6 @@ struct PlayerView: View {
     @State private var vlc = VlcBox()
     @State private var progress: Double = 0
     @State private var clock = ""
-    @State private var ticking = true
 
     @State private var track = ""
     @State private var tone = false
@@ -55,13 +54,16 @@ struct PlayerView: View {
             .sheet(isPresented: $tone, onDismiss: updateSound) { soundPanel }
         .onAppear {
             if let movie = store.playingMovie { mediaKey = store.positionKey(movie.id) }
-            ticking = true
             start()
-            tick()
+        }
+        .task {
+            while !Task.isCancelled {
+                tick()
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+            }
         }
         .onDisappear {
             saveTime()
-            ticking = false
             sleepTask?.cancel()
             player.pause()
             vlc.stop()
@@ -220,13 +222,13 @@ struct PlayerView: View {
                     } else if let movie = store.playingMovie, let index = store.queue.firstIndex(of: movie), index + 1 < store.queue.count {
                         control("forward.end.fill", "player-nextTrack") { store.nextInQueue(after: movie.id) }
                     }
-                    control("list.bullet", "player-audio") { cycleAudio() }
+                    control("list.bullet", "player-audio") { Task { await cycleAudio() } }
                     if store.playing != nil {
                     control(store.channels.first(where: { $0.id == store.playing?.id })?.favorite == true ? "heart.fill" : "heart", "player-fav") {
                         if let channel = store.playing { store.toggleFavorite(channel) }
                     }
                     }
-                    control("captions.bubble", "player-subs") { cycleSubs() }
+                    control("captions.bubble", "player-subs") { Task { await cycleSubs() } }
                     control("aspectratio", "player-aspect") { aspect = aspect == "fit" ? "fill" : "fit" }
                     control("lock", "player-lock") { locked = true }
                     control(sleepMinutes == 0 ? "moon" : "moon.fill", "player-sleep") { armSleep() }
@@ -330,7 +332,7 @@ struct PlayerView: View {
         let playingNow = useVlc ? vlc.running : player.timeControlStatus == .playing
         if playingNow && !trackPreferencesSet {
             trackPreferencesSet = true
-            applyPreferences()
+            Task { await applyPreferences() }
         }
         if playingNow { wasRunning = true; stallSeconds = 0 }
         if !isLive && !dragging {
@@ -362,10 +364,6 @@ struct PlayerView: View {
         } else if isLive {
             if let ch = store.playing, let show = store.currentProgramme(ch.id) { progress = min(1, max(0, (Date().timeIntervalSince1970 - show.start) / max(1, show.stop - show.start))) } else { progress = 0 }
         }
-        Task {
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-            if ticking { tick() }
-        }
     }
 
     private func zap(_ delta: Int) {
@@ -375,7 +373,7 @@ struct PlayerView: View {
         store.openChannel(next)
     }
 
-    private func applyPreferences() {
+    @MainActor private func applyPreferences() async {
         if useVlc {
             vlc.prefer(audio: preferredAudio, subtitles: preferredSubs)
             return
@@ -383,7 +381,7 @@ struct PlayerView: View {
         guard let item = player.currentItem else { return }
         let preferences: [(AVMediaCharacteristic, String)] = [(.audible, preferredAudio), (.legible, preferredSubs)]
         for (kind, language) in preferences where language != "auto" {
-            guard let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: kind) else { continue }
+            guard let group = try? await item.asset.loadMediaSelectionGroup(for: kind), item === player.currentItem else { continue }
             if language == "off" { item.select(nil, in: group); continue }
             if let option = group.options.first(where: { ($0.extendedLanguageTag ?? $0.locale?.identifier ?? "").hasPrefix(language) }) {
                 item.select(option, in: group)
@@ -391,9 +389,9 @@ struct PlayerView: View {
         }
     }
 
-    private func cycleAudio() {
+    @MainActor private func cycleAudio() async {
         if useVlc { vlc.cycleAudio(); track = vlc.audioName ?? store.t("noTracks"); return }
-        guard let item = player.currentItem, let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .audible) else { track = store.t("noTracks"); return }
+        guard let item = player.currentItem, let group = try? await item.asset.loadMediaSelectionGroup(for: .audible), item === player.currentItem else { track = store.t("noTracks"); return }
         defer { track = item.currentMediaSelection.selectedMediaOption(in: group)?.displayName ?? store.t("off") }
         let current = item.currentMediaSelection.selectedMediaOption(in: group)
         let options = group.options
@@ -405,9 +403,9 @@ struct PlayerView: View {
         item.select(options[(i + 1) % options.count], in: group)
     }
 
-    private func cycleSubs() {
+    @MainActor private func cycleSubs() async {
         if useVlc { vlc.cycleSubs(); track = vlc.subtitleName ?? store.t("off"); return }
-        guard let item = player.currentItem, let group = item.asset.mediaSelectionGroup(forMediaCharacteristic: .legible) else { track = store.t("noTracks"); return }
+        guard let item = player.currentItem, let group = try? await item.asset.loadMediaSelectionGroup(for: .legible), item === player.currentItem else { track = store.t("noTracks"); return }
         defer { track = item.currentMediaSelection.selectedMediaOption(in: group)?.displayName ?? store.t("off") }
         let current = item.currentMediaSelection.selectedMediaOption(in: group)
         if let current, let i = group.options.firstIndex(of: current), i + 1 < group.options.count {
@@ -476,8 +474,13 @@ struct PlayerLayerSurface: UIViewRepresentable {
     }
 
     func updateUIView(_ view: PlayerLayerView, context: Context) {
-        view.playerLayer.player = player
-        view.playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
+        if view.playerLayer.player !== player { view.playerLayer.player = player }
+        let gravity: AVLayerVideoGravity = fill ? .resizeAspectFill : .resizeAspect
+        if view.playerLayer.videoGravity != gravity { view.playerLayer.videoGravity = gravity }
+    }
+
+    static func dismantleUIView(_ view: PlayerLayerView, coordinator: ()) {
+        view.playerLayer.player = nil
     }
 }
 

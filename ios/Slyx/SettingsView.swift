@@ -118,9 +118,9 @@ struct SettingsView: View {
                         Text(store.t("full")).tag("full")
                         Text(store.t("lite")).tag("lite")
                     }.pickerStyle(.segmented).accessibilityIdentifier("quick-mode")
-                    Toggle(store.t("startLive"), isOn: $startLive)
-                    Toggle(store.t("reduceMotion"), isOn: $reduceMotion)
-                    Toggle(store.t("preview"), isOn: Binding(get: { !noPreview }, set: { noPreview = !$0 }))
+                    settingSwitch("startLive", "play.rectangle.fill", .orange, $startLive)
+                    settingSwitch("reduceMotion", "bolt.fill", .cyan, $reduceMotion)
+                    settingSwitch("preview", "tv.fill", .indigo, Binding(get: { !noPreview }, set: { noPreview = !$0 }))
                 case "layout":
                     if store.shell == "vizo" {
                         Toggle(store.t("vizoRows"), isOn: $rows)
@@ -150,6 +150,19 @@ struct SettingsView: View {
         }
     }
 
+    private func settingSwitch(_ key: String, _ symbol: String, _ color: Color, _ binding: Binding<Bool>) -> some View {
+        Toggle(isOn: binding) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.subheadline).foregroundStyle(.white)
+                    .frame(width: 32, height: 32).background(color.gradient, in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(store.t(key)).font(.subheadline.bold())
+                    Text(store.t(key + "Help")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }.padding(.vertical, 8)
+        }.tint(.cyan)
+    }
+
     private var playerPage: some View {
         Section(store.t("player")) {
             Picker(store.t("player"), selection: $engine) {
@@ -157,7 +170,8 @@ struct SettingsView: View {
                 Text("AVPlayer").tag("av")
                 Text("VLC").tag("vlc")
             }.accessibilityIdentifier("settings-engine")
-            Toggle(store.t("preview"), isOn: Binding(get: { !noPreview }, set: { noPreview = !$0 })).accessibilityIdentifier("settings-preview")
+            if engine == "auto" { Text(store.t("autoEngineHelp")).font(.caption).foregroundStyle(.secondary) }
+            settingSwitch("preview", "tv.fill", .indigo, Binding(get: { !noPreview }, set: { noPreview = !$0 })).accessibilityIdentifier("settings-preview")
             trackPreference("preferredAudio", $preferredAudio)
             trackPreference("preferredSubs", $preferredSubs)
             Stepper(store.t("reconnectCount") + " · " + String(reconnectCount), value: $reconnectCount, in: 0...6)

@@ -17,7 +17,7 @@ struct StationSchedule: View {
         VStack {
             if store.shell == "vizo", let playPreview { OnAirPreview(channel: channel, playPreview: playPreview) }
             Picker(store.t("guide"), selection: $archive) {
-                Text(store.t("guide")).tag(false)
+                Text(store.t(store.shell == "vizo" ? "live" : "guide")).tag(false)
                 if channel.catchup { Text(store.t("archive")).tag(true) }
             }.pickerStyle(.segmented).padding(.horizontal).accessibilityIdentifier("station-mode")
             if entries.isEmpty { Text(store.t("empty")).padding() }
@@ -33,7 +33,7 @@ struct StationSchedule: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(event.title).font(.headline)
-                                Text(Date(timeIntervalSince1970: event.start).formatted(date: .abbreviated, time: .shortened)).font(.caption)
+                                Text(Date(timeIntervalSince1970: event.start).formatted(date: .abbreviated, time: .shortened) + " – " + Date(timeIntervalSince1970: event.stop).formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(store.palette.secondary)
                                 if !event.detail.isEmpty { Text(event.detail).font(.caption).lineLimit(4) }
                             }
                         }.buttonStyle(.plain).disabled(event.start > now || (event.stop <= now && !channel.catchup))
@@ -44,11 +44,13 @@ struct StationSchedule: View {
                             }.buttonStyle(.borderless).accessibilityLabel(store.t("remind"))
                         }
                     }.id(event.id)
-                }.scrollContentBackground(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }.listStyle(.plain).scrollContentBackground(.hidden)
                     .onAppear { if let current = store.currentProgramme(channel.id) { proxy.scrollTo(current.id, anchor: .center) } }
             }
         }
-        .background(CanvasBackground())
+        .background { if store.shell == "vizo" { store.palette.bg.ignoresSafeArea() } else { CanvasBackground() } }
         .navigationTitle(channel.name).navigationBarTitleDisplayMode(.inline)
         .toolbar { Button(store.t("cancel")) { dismiss() }.accessibilityIdentifier("schedule-close") }
         .alert(store.t("remind"), isPresented: $notice) { Button("OK") {} } message: { Text(store.t("notificationError")) }

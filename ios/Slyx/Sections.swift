@@ -21,7 +21,7 @@ struct QuickSections: View {
                 entry("local","folder") { LocalFilesView() }
                 entry("audio","slider.horizontal.3") { ScrollView { EqualizerPanel() }.background(CanvasBackground()).navigationTitle(store.t("audio")) }
             }
-        }
+        }.accessibilityIdentifier("quick-sections")
     }
 
     private func entry<Destination: View>(_ key: String, _ symbol: String, @ViewBuilder destination: () -> Destination) -> some View {

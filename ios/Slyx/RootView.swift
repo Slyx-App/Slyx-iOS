@@ -289,7 +289,7 @@ struct PhoneTabs: View {
         }
         .accessibilityLabel(title)
         .accessibilityAddTraits(tab == id ? .isSelected : [])
-        .accessibilityIdentifier("tab-\(id)")
+        .accessibilityIdentifier((tab == "settings" ? "settings-tab-" : "tab-") + id)
     }
 }
 

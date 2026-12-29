@@ -11,6 +11,10 @@ enum L10n {
     ]
 
     private static let ru: [String: String] = [
+        "startLiveHelp": "Сразу открывать список каналов после выбора профиля.",
+        "reduceMotionHelp": "Сократить анимацию переходов и смены экранов.",
+        "previewHelp": "Показывать эфир без звука над списком каналов.",
+        "autoEngineHelp": "В автоматическом режиме для TS и MKV используется VLC, для HLS — AVPlayer.",
         "guideOffers": "Дополнительная программа",
         "offerBody": "В этом источнике есть каналы без программы. Добавьте ссылку XMLTV от провайдера.",
         "guideOfferLater": "Отложить",
@@ -210,6 +214,10 @@ enum L10n {
     ]
 
     private static let en: [String: String] = [
+        "startLiveHelp": "Open channels after selecting a profile.",
+        "reduceMotionHelp": "Reduce animations when switching screens.",
+        "previewHelp": "Show a muted live preview above the channel list.",
+        "autoEngineHelp": "Automatic mode uses VLC for TS and MKV, and AVPlayer for HLS.",
         "guideOffers": "Additional listings",
         "offerBody": "Some channels lack listings. Add an XMLTV link from your provider.",
         "guideOfferLater": "Later",
@@ -409,6 +417,10 @@ enum L10n {
     ]
 
     private static let de: [String: String] = [
+        "startLiveHelp": "Nach der Profilauswahl die Senderliste öffnen.",
+        "reduceMotionHelp": "Animationen beim Bildschirmwechsel reduzieren.",
+        "previewHelp": "Stumme Live-Vorschau über der Senderliste anzeigen.",
+        "autoEngineHelp": "Automatisch wird VLC für TS und MKV und AVPlayer für HLS verwendet.",
         "guideOffers": "Weitere Programmdaten",
         "offerBody": "Für einige Sender fehlen Programmdaten. Ergänzen Sie einen XMLTV-Link Ihres Anbieters.",
         "guideOfferLater": "Später",
@@ -608,6 +620,10 @@ enum L10n {
     ]
 
     private static let uk: [String: String] = [
+        "startLiveHelp": "Відкривати список каналів одразу після вибору профілю.",
+        "reduceMotionHelp": "Зменшити анімацію переходів між екранами.",
+        "previewHelp": "Показувати ефір без звуку над списком каналів.",
+        "autoEngineHelp": "В автоматичному режимі для TS і MKV використовується VLC, для HLS — AVPlayer.",
         "guideOffers": "Додаткова програма",
         "offerBody": "Для деяких каналів немає програми. Додайте посилання XMLTV від провайдера.",
         "guideOfferLater": "Відкласти",

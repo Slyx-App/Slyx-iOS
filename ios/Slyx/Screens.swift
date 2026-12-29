@@ -643,7 +643,10 @@ struct SourceEditor: View {
                 if source.kind == "stalker" {
                     TextField(store.t("mac"), text: $source.mac).autocorrectionDisabled().privacySensitive().accessibilityIdentifier("source-mac")
                     Text(store.t("macHint")).font(.footnote).foregroundStyle(store.palette.secondary)
-                    Button(store.t("generate")) { source.mac = randomMac(); copied = false }.accessibilityIdentifier("generate-mac")
+                    Button { source.mac = randomMac(); copied = false } label: {
+                        Label(store.t("generate"), systemImage: "arrow.triangle.2.circlepath").font(.headline).foregroundStyle(.white)
+                            .padding(.horizontal,18).frame(minHeight: 44).background(spectrum, in: Capsule())
+                    }.buttonStyle(.plain).accessibilityIdentifier("generate-mac")
                     Button(store.t(copied ? "copiedAddress" : "copyAddress")) { UIPasteboard.general.setItems([[UTType.plainText.identifier: source.mac]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)]); copied = true }.disabled(source.mac.isEmpty).accessibilityIdentifier("copy-mac")
                 }
                 if source.kind != "m3u" {
@@ -712,7 +715,6 @@ struct SourceEditor: View {
                     sourceType("stalker", "byPortal", "tv", .pink)
                 } else {
                 Group {
-                TextField(store.t("name"), text: $source.name).accessibilityIdentifier("source-name")
                 Picker(store.t("sources"), selection: $source.kind) {
                     Text(store.t("m3u")).tag("m3u")
                     Text(store.t("xtream")).tag("xtream")
@@ -720,6 +722,7 @@ struct SourceEditor: View {
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("source-kind")
+                TextField(store.t("name"), text: $source.name).accessibilityIdentifier("source-name")
                 TextField(source.kind == "m3u" ? store.t("url") : source.kind == "xtream" ? store.t("server") : store.t("portal"), text: $source.url)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled().keyboardType(.URL)
@@ -756,6 +759,7 @@ struct SourceEditor: View {
                     }
                 }
                 .disabled(store.loading)
+                .font(.headline).foregroundStyle(.white).listRowBackground(spectrum.clipShape(Capsule()))
                 .accessibilityIdentifier("source-save")
                 }
                 .listRowBackground(GlassSurface(radius: 16).padding(.vertical, 3))

@@ -11,14 +11,14 @@ struct CanvasBackground: View {
 
     var body: some View {
         let night = scheme == .dark
-        let neon = store.theme == "neon" && store.shell == "classic"
+        let neon = store.theme == "neon"
         let base = night && neon ? Color(red: 0.058, green: 0.06, blue: 0.165) : store.palette.bg
         let top = neon ? Color(red: 0.29, green: 0.18, blue: 0.62) : store.palette.accent
         return ZStack {
             base
             RadialGradient(colors: [top.opacity(night ? 0.79 : 0.16),.clear], center: .topTrailing, startRadius: 0, endRadius: 660)
-            RadialGradient(colors: [.cyan.opacity(welcome ? 0.51 : 0.12), .clear], center: UnitPoint(x: 0,y: 0.69), startRadius: 0,endRadius: welcome ? 240 : 450)
-            RadialGradient(colors: [.pink.opacity(welcome ? 0.41 : 0.09),.clear],center: UnitPoint(x: 0.93,y: 0.72),startRadius: 0,endRadius: welcome ? 180 : 420)
+            RadialGradient(colors: [.cyan.opacity(welcome ? 0.51 : 0.12), .clear], center: UnitPoint(x: 0,y: 0.69), startRadius: 0,endRadius: welcome ? 330 : 450)
+            RadialGradient(colors: [.pink.opacity(welcome ? 0.41 : 0.09),.clear],center: UnitPoint(x: 0.93,y: 0.72),startRadius: 0,endRadius: welcome ? 260 : 420)
             if welcome {
                 RadialGradient(colors: [.blue.opacity(0.47),.clear],center: .bottomLeading,startRadius: 0,endRadius: 247)
             }

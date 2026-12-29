@@ -7,6 +7,7 @@ final class SlyxUITests: XCTestCase {
     override func setUp() {
         super.setUp()
         continueAfterFailure = false
+        if XCUIDevice.shared.orientation != .portrait { XCUIDevice.shared.orientation = .portrait }
     }
 
     func testGuestOpensHomeAndSettings() {
@@ -296,7 +297,7 @@ final class SlyxUITests: XCTestCase {
             if key == "local" { XCTAssertTrue(app.buttons["local-import"].isEnabled) }
             app.navigationBars.buttons.firstMatch.tap()
         }
-        app.buttons["tab-guide"].tap()
+        app.buttons["settings-tab-guide"].tap()
         XCTAssertTrue(app.buttons["guide-prev"].waitForExistence(timeout: 10))
     }
 
@@ -374,7 +375,11 @@ final class SlyxUITests: XCTestCase {
         let app = startDemo()
         for id in ["quick-favorites","quick-recent","quick-sport","quick-multi"] {
             let item = app.buttons[id]
-            if !item.isHittable { app.buttons["quick-sport"].swipeLeft() }
+            let shortcuts = app.scrollViews["quick-sections"].firstMatch
+            XCTAssertTrue(shortcuts.waitForExistence(timeout: 8))
+            if !shortcuts.isHittable { app.swipeUp() }
+            if !item.isHittable { shortcuts.swipeLeft(velocity: .slow) }
+            XCTAssertTrue(item.isHittable, id)
             item.tap()
             attach(app, name: id)
             app.navigationBars.buttons.firstMatch.tap()
@@ -455,6 +460,7 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(preview.waitForExistence(timeout: 10))
         preview.tap()
         XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
