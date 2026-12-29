@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject var store: AppStore
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     @AppStorage("reduceMotion") private var reduceMotion = false
     @AppStorage("largerText") private var largerText = false
@@ -44,6 +45,7 @@ struct RootView: View {
             }
         }
         .environment(\.dynamicTypeSize, largerText ? max(systemSize, .xxLarge) : systemSize)
+        .onChange(of: scenePhase) { phase in if phase == .active { Task { await store.refreshIfDue() } } }
         .transaction { if reduceMotion { $0.disablesAnimations = true } }
         .background(store.palette.bg.ignoresSafeArea())
         .fullScreenCover(item: playback) { item in

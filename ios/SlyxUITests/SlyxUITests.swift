@@ -96,6 +96,13 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
         attach(app, name: "playlist-path")
         app.buttons["player-close"].tap()
+        app.buttons["tab-guide"].tap()
+        let field = app.textFields["guide-search"]
+        field.tap()
+        field.typeText("Event 45")
+        let last = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'guide-' AND label CONTAINS 'Event 45'")).firstMatch
+        XCTAssertTrue(last.waitForExistence(timeout: 10), "Third XMLTV file, channel 45")
+        attach(app, name: "guide-third-source")
     }
 
     func testDemoPlaylistOpensChannel() {
@@ -410,6 +417,7 @@ final class SlyxUITests: XCTestCase {
     }
 
     func testVLCTransportStream() { verifyVideo("ts") }
+    func testLegacyTransportStream() { verifyVideo("legacy.ts") }
     func testVLCMatroska() { verifyVideo("mkv") }
 
     private func verifyVideo(_ ext: String) {
@@ -439,6 +447,7 @@ final class SlyxUITests: XCTestCase {
             enable(app.switches["eq-clarity"])
             enable(app.switches["eq-compressor"])
             XCTAssertTrue(app.descendants(matching: .any)["eq-profile"].exists)
+            if ext == "legacy.ts" { XCTAssertTrue(app.staticTexts["audio-track-active"].waitForExistence(timeout: 10)) }
             attach(app, name: "equalizer-" + ext)
         }
     }
@@ -516,11 +525,29 @@ final class SlyxUITests: XCTestCase {
 final class FixtureServer {
     private let listener: NWListener
     private(set) var playlistURL = ""
-    private let body = """
-    #EXTM3U
-    #EXTINF:-1 group-title="Эфир",Проверочный эфир
-    https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8
-    """
+    private func response(_ path: String) -> String {
+        if path.hasSuffix(".xml") {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            formatter.dateFormat = "yyyyMMddHHmmss Z"
+            let begin = formatter.string(from: Date().addingTimeInterval(-1200))
+            let end = formatter.string(from: Date().addingTimeInterval(2400))
+            let batch = path == "/a.xml" ? 0 : (path == "/b.xml" ? 1 : 2)
+            let entries = ((batch*15 + 1)...(batch*15 + 15)).map { i in
+                "<programme channel=\"station-\(i)\" start=\"\(begin)\" stop=\"\(end)\"><title>Event \(i)</title></programme>"
+            }
+            return "<tv>" + entries.joined() + "</tv>"
+        }
+        let root = playlistURL.replacingOccurrences(of: "/list.m3u", with: "")
+        let addresses = ["a.xml","b.xml","c.xml"].map { root + "/" + $0 }.joined(separator: ",")
+        var data = "#EXTM3U url-tvg=\"\(addresses)\"\n"
+        for i in 1...45 {
+            data += "#EXTINF:-1 tvg-id=\"station-\(i)\" group-title=\"Эфир\",Проверочный эфир \(i)\n"
+            data += "https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8?channel=\(i)\n"
+        }
+        return data
+    }
 
     init() throws {
         listener = try NWListener(using: .tcp, on: .any)
@@ -531,11 +558,14 @@ final class FixtureServer {
                 ready.signal()
             }
         }
-        listener.newConnectionHandler = { [body] connection in
+        listener.newConnectionHandler = { [weak self] connection in
             connection.start(queue: .global())
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { _, _, _, _ in
-                let payload = body.data(using: .utf8) ?? Data()
-                var header = "HTTP/1.1 200 OK\r\nContent-Type: audio/x-mpegurl\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n\r\n"
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { bytes, _, _, _ in
+                let request = String(decoding: bytes ?? Data(), as: UTF8.self)
+                let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+                let content = path.hasSuffix(".xml") ? "application/xml" : "audio/x-mpegurl"
+                let payload = Data((self?.response(path) ?? "").utf8)
+                var header = "HTTP/1.1 200 OK\r\nContent-Type: \(content)\r\nContent-Length: \(payload.count)\r\nConnection: close\r\n\r\n"
                 var data = Data(header.utf8)
                 data.append(payload)
                 connection.send(content: data, completion: .contentProcessed { _ in connection.cancel() })

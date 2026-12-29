@@ -34,6 +34,34 @@ class BridgeTest {
         assertEquals("", SlyxBridge.archive("stream","SHIFT","",300,90,200))
     }
 
+    @Test fun guideRetainsEveryAddressAndChannel() {
+        val sources = (1..4).map { "https://example.invalid/guide/$it.xml" }
+        val text = buildString {
+            appendLine("#EXTM3U url-tvg=\"" + sources.joinToString(",") + "\"")
+            for (i in 1..96) {
+                appendLine("#EXTINF:-1 tvg-id=\"$i\",Station $i")
+                appendLine("https://example.invalid/live/$i.ts")
+            }
+        }
+        val playlist = SlyxBridge.readBatch(text)
+        assertEquals(sources, playlist.header.epgUrls)
+        assertEquals(96, playlist.channels.size)
+        val seen = mutableSetOf<String>()
+        for (page in 0..3) {
+            val xml = buildString {
+                append("<tv>")
+                for (i in page * 24 + 1..(page + 1) * 24) {
+                    append("""<programme channel="$i" start="20261228090000 +0000" stop="20261228100000 +0000"><title>Event $i</title></programme>""")
+                }
+                append("</tv>")
+            }
+            Json.parseToJsonElement(SlyxBridge.xmlGuide(xml)).jsonArray.forEach {
+                seen += it.jsonObject.getValue("channelId").jsonPrimitive.content
+            }
+        }
+        assertEquals(playlist.channels.mapNotNull { it.tvgId }.toSet(), seen)
+    }
+
     @Test fun xmlGuidePreservesTimeZoneAndEntities() {
         val raw = """<tv><programme channel="a" start="20261228090000 +0100" stop="20261228100000 +0100"><title>A &amp; B</title></programme></tv>"""
         val event = Json.parseToJsonElement(SlyxBridge.xmlGuide(raw)).jsonArray.single().jsonObject

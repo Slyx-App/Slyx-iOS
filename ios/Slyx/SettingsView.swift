@@ -206,7 +206,9 @@ struct SettingsView: View {
                 Text(store.t("guideManual")).tag("manual")
                 Text(store.t("guideDaily")).tag("daily")
                 Text(store.t("guideInterval")).tag("interval")
+                Text(store.t("guideWeek")).tag("weekly")
             }.accessibilityIdentifier("guide-mode")
+            if store.refreshMode == "weekly" { NavigationLink(store.t("guideWeek")) { WeekPlan() } }
             if store.refreshMode == "daily" {
                 DatePicker(store.t("guideDaily"), selection: Binding(get: {
                     Calendar.current.startOfDay(for: Date()).addingTimeInterval(Double(store.refreshMinute) * 60)
@@ -218,13 +220,15 @@ struct SettingsView: View {
             Stepper(store.t("guideShift") + " · " + String(guideOffset), value: $guideOffset, in: -720...720, step: 15)
             Stepper(store.t("archiveShift") + " · " + String(archiveOffset), value: $archiveOffset, in: -720...720, step: 15)
             Button(store.t("refreshAll")) { Task { await store.refreshEnabled() } }.disabled(store.loading)
-            if store.loading { ProgressView() }
+            if let progress = store.refreshProgress { ProgressView(value: progress) } else if store.loading { ProgressView() }
+            if !store.refreshStatus.isEmpty { Text(store.refreshStatus).font(.footnote) }
             Button(store.t("guideClear"), role: .destructive) { store.clearGuide() }.disabled(store.programmes.isEmpty)
             Toggle(store.t("wifi"), isOn: $store.wifiOnly).accessibilityIdentifier("settings-wifi")
             Stepper("\(store.t("days")): \(store.keepDays)", value: $store.keepDays, in: 1...14)
                 .accessibilityIdentifier("settings-days")
             Stepper(store.t("hours") + " · " + String(store.refreshHours), value: $store.refreshHours, in: 1...72)
                 .accessibilityIdentifier("settings-refresh-hours")
+            Text(store.t("refreshForeground")).font(.footnote)
         }
     }
 

@@ -154,6 +154,17 @@ final class AppStore: ObservableObject {
         return Int(info.resident_size / 1_048_576)
     }
 
+    @Published var weekSlots: [Int] = UserDefaults.standard.array(forKey: "guideSlots") as? [Int] ?? [1980,2340,2580,3420] {
+        didSet { UserDefaults.standard.set(weekSlots, forKey: "guideSlots") }
+    }
+    @Published var refreshStatus = ""
+    @Published var refreshProgress: Double?
+    @Published private(set) var guideOffers = [String]()
+
+    func skipOffer(_ source: SourceRecord) {
+        guideOffers.removeAll { $0 == source.id }
+    }
+
     @Published var refreshMode = UserDefaults.standard.string(forKey: "guideRefreshMode") ?? "interval" {
         didSet { UserDefaults.standard.set(refreshMode, forKey: "guideRefreshMode") }
     }
@@ -175,7 +186,15 @@ final class AppStore: ObservableObject {
         guard catalogReady, !loading, let pid = currentProfile?.id, refreshMode != "manual" else { return }
         let last = UserDefaults.standard.object(forKey: "lastRefresh." + pid) as? Date ?? .distantPast
         let now = Date()
-        if refreshMode == "daily" {
+        if refreshMode == "weekly" {
+            let cal = Calendar.current
+            let due = weekSlots.contains { slot in
+                let parts = DateComponents(hour: (slot % 1440) / 60, minute: slot % 60, weekday: slot / 1440 + 1)
+                guard let previous = cal.nextDate(after: now, matching: parts, matchingPolicy: .nextTime, direction: .backward) else { return false }
+                return previous > last
+            }
+            guard due else { return }
+        } else if refreshMode == "daily" {
             let time = Calendar.current.startOfDay(for: now).addingTimeInterval(Double(refreshMinute) * 60)
             guard now >= time && last < time else { return }
         } else if now.timeIntervalSince(last) < Double(max(refreshHours, 1)) * 3600 { return }
@@ -189,6 +208,8 @@ final class AppStore: ObservableObject {
 
     func select(_ profile: Profile) {
         activeSeries = nil
+        guideOffers.removeAll()
+        refreshStatus = ""
         queue.removeAll()
         currentProfile = profile
         channels = channelMap[profile.id] ?? []
@@ -394,9 +415,13 @@ final class AppStore: ObservableObject {
                     return copy
                 }
                 let guide = oldGuide.filter { !$0.channelId.hasPrefix(prefix) } + filtered.guide
-                return (kept, movies, guide, Dictionary(grouping: guide, by: \.channelId))
+                let byChannel = Dictionary(grouping: guide, by: \.channelId)
+                let missing = filtered.channels.contains { byChannel[$0.id] == nil }
+                return (kept, movies, guide, byChannel, missing)
             }.value
-            let (kept, moviesToStore, programmesToStore, indexed) = merged
+            let (kept, moviesToStore, programmesToStore, indexed, missing) = merged
+            guideOffers.removeAll { $0 == saved.id }
+            if missing && currentProfile?.id == saved.profileId { guideOffers.append(saved.id) }
             guideIndex = indexed
             channelMap[saved.profileId] = kept
             movieMap[saved.profileId] = moviesToStore
@@ -425,15 +450,23 @@ final class AppStore: ObservableObject {
     func refreshEnabled(launchOnly: Bool = false) async {
         guard !loading, catalogReady, let pid = currentProfile?.id else { return }
         let targets = sourcesForCurrent().filter { $0.enabled && $0.id != "demo" && (!launchOnly || $0.refreshOnLaunch) }
-        guard !targets.isEmpty else { return }
+        guard !targets.isEmpty else { refreshStatus = t("needSource"); return }
         if wifiOnly, !(await Task.detached { self.onWiFi() }.value) {
-            note(t("awaitWifi"))
+            refreshStatus = t("awaitWifi")
+            note(refreshStatus)
             return
         }
         UserDefaults.standard.set(Date(), forKey: "lastRefresh." + pid)
-        for source in targets where currentProfile?.id == pid {
-            _ = await checkAndSave(source)
+        var successes = 0
+        refreshStatus = ""
+        refreshProgress = 0
+        defer { refreshProgress = nil }
+        for (i, source) in targets.enumerated() {
+            guard currentProfile?.id == pid, !Task.isCancelled else { return }
+            if await checkAndSave(source) == nil { successes += 1 }
+            refreshProgress = Double(i + 1) / Double(targets.count)
         }
+        if currentProfile?.id == pid { refreshStatus = t("refreshComplete") + " · " + String(successes) + "/" + String(targets.count) }
     }
 
     nonisolated private func onWiFi() -> Bool {
@@ -452,6 +485,7 @@ final class AppStore: ObservableObject {
     }
 
     func deleteSource(_ source: SourceRecord) {
+        skipOffer(source)
         let prefix = source.id + "|"
         sources.removeAll { $0.id == source.id && $0.profileId == source.profileId }
         if source.id == "demo" {

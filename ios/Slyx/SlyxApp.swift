@@ -53,7 +53,7 @@ struct SlyxApp: App {
                             try? FileManager.default.copyItem(at: video, to: target)
                         }
                     }
-                    for ext in ["ts", "mkv"] where CommandLine.arguments.contains("-fixture-" + ext) {
+                    for ext in ["ts", "mkv", "legacy.ts"] where CommandLine.arguments.contains("-fixture-" + ext) {
                         guard let file = Bundle.main.url(forResource: "sample." + ext, withExtension: "bin", subdirectory: "Fixtures") else { continue }
                         let target = FileManager.default.temporaryDirectory.appendingPathComponent("sample." + ext)
                         try? FileManager.default.removeItem(at: target)

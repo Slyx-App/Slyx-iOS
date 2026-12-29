@@ -267,7 +267,7 @@ struct GuideView: View {
                     anchor = Date().addingTimeInterval(archive ? -10800 : 0)
                 }.accessibilityIdentifier("guide-archive")
             }
-            TextField(store.t("search"), text: $query).padding(12).glass(15)
+            TextField(store.t("search"), text: $query).padding(12).glass(15).accessibilityIdentifier("guide-search")
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
                     ForEach(["favorites","recent","all"], id: \.self) { key in
@@ -562,6 +562,14 @@ struct SourcesView: View {
 
     var body: some View {
         List {
+            if let first = store.guideOffers.first, let source = store.sourcesForCurrent().first(where: { $0.id == first }) {
+                Section(store.t("guideOffers") + " · " + String(store.guideOffers.count)) {
+                    Text(source.name).bold()
+                    Text(store.t("offerBody")).font(.footnote)
+                    Button(store.t("guideOffers")) { editing = source }
+                    Button(store.t("guideOfferLater")) { store.skipOffer(source) }
+                }
+            }
             if store.currentProfile?.guest == true { Text(store.t("guestCapacity")).font(.footnote) }
             ForEach(store.sourcesForCurrent()) { source in
                 VStack(alignment: .leading) {

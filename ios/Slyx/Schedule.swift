@@ -122,3 +122,36 @@ struct CoverageView: View {
         }
     }
 }
+
+struct WeekPlan: View {
+    @EnvironmentObject var store: AppStore
+    @Environment(\.locale) private var locale
+    @State private var date = Date()
+    @State private var day = Calendar.current.component(.weekday,from: Date()) - 1
+    private var names: [String] {
+        var calendar = Calendar.current
+        calendar.locale = locale
+        return calendar.weekdaySymbols
+    }
+
+    var body: some View {
+        let calendar = Calendar.current
+        let key = day * 1440 + calendar.component(.hour,from: date) * 60 + calendar.component(.minute,from: date)
+        List {
+            Picker(store.t("guideWeek"),selection: $day) {
+                ForEach(0..<7,id: \.self) { i in Text(names[i]).tag(i) }
+            }
+            DatePicker(store.t("guideNewTime"),selection: $date,displayedComponents: .hourAndMinute)
+            Button(store.t("add")) { store.weekSlots.append(key); store.weekSlots.sort() }
+                .disabled(store.weekSlots.contains(key))
+            ForEach(store.weekSlots,id: \.self) { slot in
+                HStack {
+                    Text(names[slot / 1440])
+                    Spacer()
+                    Text(String(format: "%02d:%02d",(slot % 1440) / 60,slot % 60)).monospacedDigit()
+                }
+            }.onDelete { store.weekSlots.remove(atOffsets: $0) }
+            Text(store.t("refreshForeground")).font(.footnote)
+        }.navigationTitle(store.t("guideWeek"))
+    }
+}

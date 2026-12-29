@@ -11,6 +11,14 @@ enum L10n {
     ]
 
     private static let ru: [String: String] = [
+        "guideOffers": "Дополнительная программа",
+        "offerBody": "В этом источнике есть каналы без программы. Добавьте ссылку XMLTV от провайдера.",
+        "guideOfferLater": "Отложить",
+        "guideWeek": "По дням недели",
+        "guideNewTime": "Добавить время",
+        "refreshComplete": "Обновлено источников",
+        "guideNoData": "В источнике нет программы. Проверьте XMLTV.",
+        "refreshForeground": "Автообновление выполняется, пока приложение открыто. Пропущенная проверка выполняется при возврате.",
         "deviceInfo": "Данные приставки",
         "serverZone": "Часовой пояс портала",
         "streamFormat": "Формат эфира",
@@ -202,6 +210,14 @@ enum L10n {
     ]
 
     private static let en: [String: String] = [
+        "guideOffers": "Additional listings",
+        "offerBody": "Some channels lack listings. Add an XMLTV link from your provider.",
+        "guideOfferLater": "Later",
+        "guideWeek": "Weekly schedule",
+        "guideNewTime": "Add time",
+        "refreshComplete": "Sources updated",
+        "guideNoData": "No listings found. Check XMLTV.",
+        "refreshForeground": "Automatic updates run while the app is open. Missed checks run on return.",
         "deviceInfo": "Device details",
         "serverZone": "Portal time zone",
         "streamFormat": "Live format",
@@ -393,6 +409,14 @@ enum L10n {
     ]
 
     private static let de: [String: String] = [
+        "guideOffers": "Weitere Programmdaten",
+        "offerBody": "Für einige Sender fehlen Programmdaten. Ergänzen Sie einen XMLTV-Link Ihres Anbieters.",
+        "guideOfferLater": "Später",
+        "guideWeek": "Wochenplan",
+        "guideNewTime": "Uhrzeit hinzufügen",
+        "refreshComplete": "Aktualisierte Quellen",
+        "guideNoData": "Keine Programmdaten gefunden. XMLTV prüfen.",
+        "refreshForeground": "Automatische Aktualisierung bei geöffneter App. Verpasste Prüfungen werden bei Rückkehr nachgeholt.",
         "deviceInfo": "Gerätedaten",
         "serverZone": "Zeitzone des Portals",
         "streamFormat": "Live-Format",
@@ -584,6 +608,14 @@ enum L10n {
     ]
 
     private static let uk: [String: String] = [
+        "guideOffers": "Додаткова програма",
+        "offerBody": "Для деяких каналів немає програми. Додайте посилання XMLTV від провайдера.",
+        "guideOfferLater": "Відкласти",
+        "guideWeek": "За днями тижня",
+        "guideNewTime": "Додати час",
+        "refreshComplete": "Оновлено джерел",
+        "guideNoData": "Програми немає. Перевірте XMLTV.",
+        "refreshForeground": "Оновлення виконується, поки застосунок відкритий. Пропущені перевірки виконуються після повернення.",
         "deviceInfo": "Дані приставки",
         "serverZone": "Часовий пояс порталу",
         "streamFormat": "Формат ефіру",

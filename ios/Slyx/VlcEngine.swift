@@ -44,6 +44,7 @@ final class VlcBox {
     }
 
     var compression = false
+    var hasSelectedAudio: Bool { (player?.currentAudioTrackIndex ?? -1) >= 0 }
     var videoSize: CGSize { player?.videoSize ?? .zero }
 
     func applyTone() {

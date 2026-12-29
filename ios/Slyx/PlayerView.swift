@@ -50,6 +50,31 @@ struct PlayerView: View {
     @AppStorage("eq") private var equalized = false
 
     var body: some View {
+        videoCanvas
+            .background(Color.black.ignoresSafeArea())
+            .sheet(isPresented: $tone, onDismiss: updateSound) { soundPanel }
+        .onAppear {
+            if let movie = store.playingMovie { mediaKey = store.positionKey(movie.id) }
+            ticking = true
+            start()
+            tick()
+        }
+        .onDisappear {
+            saveTime()
+            ticking = false
+            sleepTask?.cancel()
+            player.pause()
+            vlc.stop()
+            clearRemote()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { event in
+            if !useVlc, let current = event.object as? AVPlayerItem, current === player.currentItem,
+               let item = store.playingMovie, item.url == url { store.nextInQueue(after: item.id) }
+        }
+        .statusBarHidden(true)
+    }
+
+    private var videoCanvas: some View {
         GeometryReader { bounds in
         ZStack {
             Color.black.ignoresSafeArea()
@@ -86,41 +111,35 @@ struct PlayerView: View {
         .overlay(alignment: .top) { if overlay && !locked { headerBar } }
         .overlay(alignment: .bottom) { if overlay && !locked { controlBar } }
         }
-        .background(Color.black.ignoresSafeArea())
-        .sheet(isPresented: $tone, onDismiss: {
-            if (equalized && !useVlc) || (useVlc && vlc.compression != (equalized && compressor)) {
-                saveTime()
-                start()
-            } else { vlc.applyTone() }
-        }) { ScrollView {
+    }
+
+    private func updateSound() {
+        let restart = useVlc ? (vlc.compression != (equalized && compressor)) : equalized
+        if restart { saveTime(); start() } else { vlc.applyTone() }
+    }
+
+    private var streamSize: CGSize {
+        if useVlc { return vlc.videoSize }
+        return player.currentItem?.presentationSize ?? CGSize.zero
+    }
+
+    private var soundPanel: some View {
+        ScrollView {
             EqualizerPanel()
-            VStack(alignment: .leading, spacing: 10) {
-                Text(store.t("videoStats")).font(.headline)
-                Text(engineName)
-                let size = useVlc ? vlc.videoSize : player.currentItem?.presentationSize ?? .zero
-                if size.width > 0 { Text(store.t("videoSize") + " · " + String(Int(size.width)) + " × " + String(Int(size.height))) }
-                if let firstFrame { Text(store.t("firstFrame") + " · " + String(firstFrame)) }
-            }.frame(maxWidth: .infinity,alignment: .leading).padding()
-        }.presentationDetents([.large]) }
-        .onAppear {
-            if let movie = store.playingMovie { mediaKey = store.positionKey(movie.id) }
-            ticking = true
-            start()
-            tick()
-        }
-        .onDisappear {
-            saveTime()
-            ticking = false
-            sleepTask?.cancel()
-            player.pause()
-            vlc.stop()
-            clearRemote()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { event in
-            if !useVlc, let current = event.object as? AVPlayerItem, current === player.currentItem,
-               let item = store.playingMovie, item.url == url { store.nextInQueue(after: item.id) }
-        }
-        .statusBarHidden(true)
+            streamStats
+        }.presentationDetents([.large])
+    }
+
+    private var streamStats: some View {
+        let size = streamSize
+        let dimensions = String(Int(size.width)) + " × " + String(Int(size.height))
+        let identifier = useVlc && vlc.hasSelectedAudio ? "audio-track-active" : "stream-engine"
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(store.t("videoStats")).font(.headline)
+            Text(engineName).accessibilityIdentifier(identifier)
+            if size.width > 0 { Text(store.t("videoSize") + " · " + dimensions) }
+            if let value = firstFrame { Text(store.t("firstFrame") + " · " + String(value)) }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding()
     }
 
     private var headerBar: some View {
