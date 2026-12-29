@@ -156,10 +156,7 @@ struct PlayerView: View {
             }
             Spacer()
             Button { tone = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }.accessibilityLabel(store.t("eq")).accessibilityIdentifier("player-eq")
-            if isLive {
-                Text(store.t("onAir")).font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Color.red).clipShape(Capsule())
-            }
+
         }
         .foregroundStyle(.white)
         .padding(.horizontal)
@@ -167,6 +164,15 @@ struct PlayerView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
         .padding(8)
+    }
+
+    private var liveTimeline: some View {
+        let event = store.playing.flatMap { store.currentProgramme($0.id) }
+        return HStack(spacing: 9) {
+            if let event, isLive { Text(timeLabel(max(0, Date().timeIntervalSince1970 - event.start))) }
+            ProgressView(value: progress).tint(.cyan).accessibilityIdentifier("player-progress")
+            if let event, isLive { Text(timeLabel(max(0, event.stop - event.start))) }
+        }.font(.caption.monospacedDigit())
     }
 
     private var controlBar: some View {
@@ -200,7 +206,7 @@ struct PlayerView: View {
                     Text(timeLabel(duration))
                 }.font(.caption.monospacedDigit())
             } else {
-                ProgressView(value: progress).tint(.cyan).accessibilityIdentifier("player-progress")
+                liveTimeline
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) {
@@ -244,6 +250,7 @@ struct PlayerView: View {
         Button(action: action) {
             Image(systemName: icon)
                 .frame(width: 42, height: 42)
+                .glass(22)
                 .background(Circle().fill(LinearGradient(colors: id == "player-play" ? [.cyan,.indigo] : [.cyan.opacity(0.32),.indigo.opacity(0.36)], startPoint: .topLeading, endPoint: .bottomTrailing)))
         }
         .accessibilityIdentifier(id)
@@ -350,10 +357,10 @@ struct PlayerView: View {
             }
         }
         clock = Date().formatted(date: .omitted,time: .shortened)
-        if !useVlc, let item = player.currentItem, item.duration.seconds.isFinite, item.duration.seconds > 0 {
+        if !isLive, !useVlc, let item = player.currentItem, item.duration.seconds.isFinite, item.duration.seconds > 0 {
             progress = min(1, max(0, player.currentTime().seconds / item.duration.seconds))
         } else if isLive {
-            if let ch = store.playing, let show = store.currentProgramme(ch.id) { progress = min(1, max(0, (Date().timeIntervalSince1970 - show.start) / max(1, show.stop - show.start))) }
+            if let ch = store.playing, let show = store.currentProgramme(ch.id) { progress = min(1, max(0, (Date().timeIntervalSince1970 - show.start) / max(1, show.stop - show.start))) } else { progress = 0 }
         }
         Task {
             try? await Task.sleep(nanoseconds: 1_000_000_000)

@@ -97,6 +97,7 @@ struct LiveView: View {
     @AppStorage("vizoGroups") private var groups = true
     @State private var preview: ChannelItem?
     @State private var schedule: ChannelItem?
+    @State private var queuedChannel: ChannelItem?
     @Environment(\.verticalSizeClass) private var heightClass
 
     @State private var results: [ChannelItem] = []
@@ -141,29 +142,11 @@ struct LiveView: View {
                 OnAirPreview(channel: current).padding(.horizontal, 12)
                     .onChange(of: store.playing) { if $0 == nil { store.startPreview(current) } }
             }
-            if (store.shell == "vizo" ? !rows : tiles) {
+            if store.mode != "lite" && (store.shell == "vizo" ? !rows : tiles) {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: store.shell == "vizo" ? 164 : 118))]) {
                         ForEach(filtered) { ch in
-                            Button {
-                                preview = ch
-                                store.openChannel(ch)
-                            } label: {
-                                VStack(alignment: .leading) {
-                                    StationIcon(channel: ch)
-                                    Text(ch.name).bold().lineLimit(2)
-                                    ProgrammeSummary(channel: ch)
-                                }.padding(10).frame(maxWidth: .infinity, minHeight: 140, alignment: .leading)
-                                .background { if store.shell == "vizo" && art { AsyncImage(url: URL(string: ch.logo)) { image in image.resizable().scaledToFit().opacity(0.18) } placeholder: { Color.clear } } }
-                                .background(store.palette.card.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(borders ? 0.23 : 0)))
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("live-" + ch.id)
-                            .contextMenu {
-                                Button(store.t("favorites")) { store.toggleFavorite(ch) }
-                                Button(store.t("program")) { schedule = ch }
-                            }
+                            channelTile(ch)
                         }
                     }.padding(.horizontal)
                 }
@@ -200,8 +183,42 @@ struct LiveView: View {
         .task(id: [store.index.identity.uuidString, group, query, sort, group == "__recent" ? store.recent.first ?? "" : ""]) {
             await searchChannels()
         }
-        .sheet(item: $schedule) { ch in NavigationStack { StationSchedule(channel: ch) } }
+        .fullScreenCover(item: $schedule, onDismiss: {
+            if let queuedChannel { self.queuedChannel = nil; store.openChannel(queuedChannel) }
+        }) { ch in
+            NavigationStack { StationSchedule(channel: ch, playPreview: { queuedChannel = ch; schedule = nil }) }
+        }
         .background(CanvasBackground())
+    }
+
+    private func channelTile(_ ch: ChannelItem) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Button {
+                preview = ch
+                store.openChannel(ch)
+            } label: {
+                VStack(alignment: .leading) {
+                    StationIcon(channel: ch)
+                    Text(ch.name).bold().lineLimit(2)
+                    ProgrammeSummary(channel: ch)
+                }.padding(10).frame(maxWidth: .infinity, minHeight: 140, alignment: .leading)
+                .background { if store.shell == "vizo" && art { AsyncImage(url: URL(string: ch.logo)) { image in image.resizable().scaledToFit().opacity(0.18) } placeholder: { Color.clear } } }
+                .background(store.palette.card.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(borders ? 0.23 : 0)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("live-" + ch.id)
+            if ch.catchup {
+                Button { schedule = ch } label: {
+                    Image(systemName: "clock.arrow.circlepath").frame(width: 44,height: 44).glass(22)
+                }.accessibilityLabel(store.t("archive")).accessibilityIdentifier("tile-archive-" + ch.id)
+                    .padding(6)
+            }
+        }
+        .contextMenu {
+            Button(store.t("favorites")) { store.toggleFavorite(ch) }
+            Button(store.t("program")) { schedule = ch }
+        }
     }
 
     private var category: String {
@@ -572,16 +589,23 @@ struct SourcesView: View {
             if store.currentProfile?.guest == true { Text(store.t("guestCapacity")).font(.footnote) }
             ForEach(store.sourcesForCurrent()) { source in
                 VStack(alignment: .leading) {
-                    Text(source.name).font(.headline)
-                    Text(source.enabled ? store.t("enabled") : store.t("disabled")).font(.caption)
-                    VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text(source.name).font(.headline).lineLimit(2)
+                        Spacer()
+                        Text(store.t(source.kind)).font(.caption)
+                        Text(source.enabled ? store.t("enabled") : store.t("disabled")).font(.caption.bold())
+                            .padding(6).background((source.enabled ? Color.mint : Color.secondary).opacity(0.18), in: Capsule())
+                    }
+                    Divider()
+                    HStack(spacing: 8) {
                         Button(store.t("refresh")) { Task { message = await store.checkAndSave(source) } }
-                            .accessibilityIdentifier("refresh-source")
-                        Button(store.t("edit")) { editing = source }
+                            .buttonStyle(GlassChip()).accessibilityIdentifier("refresh-source")
+                        Spacer(minLength: 0)
+                        Button { editing = source } label: { Image(systemName: "pencil").frame(width: 40,height: 40).glass(22) }.accessibilityLabel(store.t("edit"))
                             .accessibilityIdentifier("edit-source")
-                        Button(source.enabled ? store.t("turnOff") : store.t("turnOn")) { store.setEnabled(source, !source.enabled) }
+                        Button { store.setEnabled(source, !source.enabled) } label: { Image(systemName: "power").frame(width: 40,height: 40).glass(22) }.accessibilityLabel(source.enabled ? store.t("turnOff") : store.t("turnOn"))
                             .accessibilityIdentifier("toggle-source")
-                        Button(store.t("delete"), role: .destructive) { store.deleteSource(source) }.disabled(store.loading)
+                        Button(role: .destructive) { store.deleteSource(source) } label: { Image(systemName: "trash").frame(width: 40,height: 40).glass(22) }.accessibilityLabel(store.t("delete")).disabled(store.loading)
                             .accessibilityIdentifier("delete-source")
                     }
                 }

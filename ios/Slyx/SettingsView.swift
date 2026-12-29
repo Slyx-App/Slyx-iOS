@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var importMessage = ""
     @State private var exportURL: URL?
 
+    @Environment(\.horizontalSizeClass) private var width
     @State private var query = ""
     @AppStorage("vizoRows") private var rows = false
     @AppStorage("vizoBorder") private var borders = true
@@ -40,6 +41,12 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    if store.mode == "lite" {
+                        Picker(store.t("full"), selection: $store.mode) {
+                            Text(store.t("full")).tag("full")
+                            Text(store.t("lite")).tag("lite")
+                        }.pickerStyle(.segmented).padding(10).glass().accessibilityIdentifier("lite-mode")
+                    }
                     TextField(store.t("search"), text: $query).padding(14).glass().accessibilityIdentifier("settings-search")
                     if let profile = store.currentProfile {
                         NavigationLink { page("start") } label: {
@@ -66,6 +73,14 @@ struct SettingsView: View {
             .navigationTitle(store.t("settings")).navigationBarTitleDisplayMode(.large)
             .toolbar { Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 40,height: 40).glass(22) }.accessibilityLabel(store.t("cancel")).accessibilityIdentifier("settings-close") }
         }
+        .safeAreaInset(edge: .bottom,spacing: 0) {
+            if width == .compact && store.currentProfile != nil {
+                PhoneTabs(tab: "settings") { selected in
+                    store.requestedTab = selected
+                    dismiss()
+                }
+            }
+        }
         .onDisappear { store.persistSettings() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             if case .success(let url) = result {
@@ -84,7 +99,8 @@ struct SettingsView: View {
                     .background(colors[index % colors.count].gradient, in: RoundedRectangle(cornerRadius: 10))
                 Text(store.t(key)).font(.subheadline.bold()).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-            }.padding(12).frame(maxWidth: .infinity, minHeight: 74).glass()
+                if store.mode == "lite" { Image(systemName: "chevron.right").font(.caption) }
+            }.padding(12).frame(maxWidth: .infinity, minHeight: store.mode == "lite" ? 52 : 74).glass()
         }.buttonStyle(.plain).accessibilityIdentifier("settings-" + key)
     }
 
@@ -129,7 +145,7 @@ struct SettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(CanvasBackground())
-            .navigationTitle(store.t(key))
+            .navigationTitle(store.t(key)).navigationBarTitleDisplayMode(.large)
             .onDisappear { store.persistSettings(); currentPin = ""; newPin = "" }
         }
     }
@@ -173,27 +189,35 @@ struct SettingsView: View {
         }
     }
 
+    private func swatch(_ name: String) -> some View {
+        let color = Theme.palette(name: name, dark: true).accent
+        let paint = name == "neon" ? spectrum : LinearGradient(colors: [color.opacity(0.55), color], startPoint: .leading, endPoint: .trailing)
+        let active = store.theme == name
+        return Button { store.theme = name } label: {
+            VStack(spacing: 6) {
+                Capsule().fill(paint).frame(height: 27)
+                    .overlay { if active { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }
+                Text(store.t(name)).font(.caption.bold()).foregroundStyle(store.palette.text)
+            }.padding(7).background(active ? Color.white.opacity(0.15) : Color.clear,in: RoundedRectangle(cornerRadius: 14))
+        }.buttonStyle(.plain).accessibilityIdentifier("theme-" + name)
+            .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
     private var themePage: some View {
         Section(store.t("theme")) {
             LookSelector()
-            Picker(store.t("theme"), selection: $store.theme) {
-                Text(store.t("neon")).tag("neon")
-                Text(store.t("globus")).tag("globus")
-                Text(store.t("ruby")).tag("ruby")
-                Text(store.t("violet")).tag("violet")
-                Text(store.t("ocean")).tag("ocean")
-                Text(store.t("gold")).tag("gold")
-            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 12) {
+                ForEach(["neon","globus","ruby","violet","ocean","gold"], id: \.self) { name in
+                    swatch(name)
+                }
+            }.padding(.vertical, 6)
             Picker(store.t("appearance"), selection: $store.appearance) {
                 Text(store.t("dark")).tag("dark")
                 Text(store.t("light")).tag("light")
                 Text(store.t("system")).tag("system")
             }
-            Picker(store.t("classic"), selection: $store.shell) {
-                Text(store.t("classic")).tag("classic")
-                Text(store.t("vizo")).tag("vizo")
-            }
-            .accessibilityIdentifier("settings-shell")
+            if store.shell == "vizo" { Toggle(store.t("vizoRows"), isOn: $rows) }
+            else { Toggle(store.t("tile"), isOn: $tiles) }
             Picker(store.t("full"), selection: $store.mode) {
                 Text(store.t("full")).tag("full")
                 Text(store.t("lite")).tag("lite")
@@ -290,6 +314,7 @@ struct SettingsView: View {
 
     private var aboutPage: some View {
         Section(store.t("about")) {
+            Brand().frame(maxWidth: .infinity)
             Text("SlyX Player " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
             DisclosureGroup(store.t("change")) { Text(store.t("newFeatures")) }
             Text("MobileVLCKit 3.7.5 · LGPL 2.1").font(.footnote)
@@ -385,7 +410,7 @@ private struct ProfileEditor: View {
                     dismiss()
                 } else { invalid = true; pin = "" }
             }.accessibilityIdentifier("profile-save")
-        }.onAppear { name = profile.name }
+        }.scrollContentBackground(.hidden).background(CanvasBackground()).onAppear { name = profile.name }
         .navigationTitle(store.t("profileEdit"))
     }
 }

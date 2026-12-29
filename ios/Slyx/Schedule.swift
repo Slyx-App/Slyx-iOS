@@ -5,6 +5,7 @@ import UserNotifications
 struct StationSchedule: View {
     @EnvironmentObject var store: AppStore
     let channel: ChannelItem
+    var playPreview: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var archive = false
     @State private var reminders = Set<String>()
@@ -14,11 +15,11 @@ struct StationSchedule: View {
         let now = Date().timeIntervalSince1970
         let entries = (store.guideIndex[channel.id] ?? []).filter { !archive || $0.stop < now }.sorted { $0.start < $1.start }
         VStack {
-            if store.shell == "vizo" { OnAirPreview(channel: channel).allowsHitTesting(false) }
+            if store.shell == "vizo", let playPreview { OnAirPreview(channel: channel, playPreview: playPreview) }
             Picker(store.t("guide"), selection: $archive) {
                 Text(store.t("guide")).tag(false)
                 if channel.catchup { Text(store.t("archive")).tag(true) }
-            }.pickerStyle(.segmented).padding(.horizontal)
+            }.pickerStyle(.segmented).padding(.horizontal).accessibilityIdentifier("station-mode")
             if entries.isEmpty { Text(store.t("empty")).padding() }
             ScrollViewReader { proxy in
                 List(entries) { event in
@@ -48,7 +49,7 @@ struct StationSchedule: View {
             }
         }
         .background(CanvasBackground())
-        .navigationTitle(channel.name)
+        .navigationTitle(channel.name).navigationBarTitleDisplayMode(.inline)
         .toolbar { Button(store.t("cancel")) { dismiss() }.accessibilityIdentifier("schedule-close") }
         .alert(store.t("remind"), isPresented: $notice) { Button("OK") {} } message: { Text(store.t("notificationError")) }
         .task {

@@ -151,8 +151,9 @@ struct ProgrammeSummary: View {
 struct OnAirPreview: View {
     @EnvironmentObject var store: AppStore
     let channel: ChannelItem
+    var playPreview: (() -> Void)? = nil
     var body: some View {
-        Button { store.openChannel(channel) } label: {
+        Button { if let playPreview { playPreview() } else { store.openChannel(channel) } } label: {
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(colors: [.black, .teal.opacity(0.26), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
                 if store.canPreview(channel) {

@@ -169,6 +169,7 @@ final class SlyxUITests: XCTestCase {
         let app = startDemo()
         app.buttons["home-settings"].tap()
         app.buttons["settings-sources"].tap()
+        attach(app, name: "sources")
         app.buttons["edit-source"].tap()
         XCTAssertTrue(app.textFields["source-url"].waitForExistence(timeout: 8))
         app.buttons["source-cancel"].tap()
@@ -259,6 +260,14 @@ final class SlyxUITests: XCTestCase {
             XCTAssertTrue(item.waitForExistence(timeout: 8), key)
             item.tap()
             attach(app, name: "settings-" + key)
+            if key == "theme" {
+                for name in ["globus","ruby","violet","ocean","gold","neon"] {
+                    let control = app.buttons["theme-" + name]
+                    if !control.isHittable { app.swipeUp() }
+                    control.tap()
+                    XCTAssertTrue(control.isSelected)
+                }
+            }
             if key == "guide" {
                 toggleTwice(app.switches["settings-wifi"])
                 XCTAssertTrue(app.descendants(matching: .any)["guide-mode"].exists)
@@ -278,7 +287,8 @@ final class SlyxUITests: XCTestCase {
             if key == "local" { XCTAssertTrue(app.buttons["local-import"].isEnabled) }
             app.navigationBars.buttons.firstMatch.tap()
         }
-        app.buttons["settings-close"].tap()
+        app.buttons["tab-guide"].tap()
+        XCTAssertTrue(app.buttons["guide-prev"].waitForExistence(timeout: 10))
     }
 
     private func toggleTwice(_ control: XCUIElement) {
@@ -301,6 +311,14 @@ final class SlyxUITests: XCTestCase {
         app.buttons["tab-live"].tap()
         XCTAssertTrue(app.textFields["live-search"].waitForExistence(timeout: 6))
         attach(app, name: "vizo-live")
+        let archive = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'tile-archive-'")).firstMatch
+        XCTAssertTrue(archive.waitForExistence(timeout: 10))
+        archive.tap()
+        let modes = app.segmentedControls["station-mode"]
+        XCTAssertTrue(modes.waitForExistence(timeout: 8))
+        modes.buttons.element(boundBy: 1).tap()
+        attach(app, name: "vizo-archive")
+        app.buttons["schedule-close"].tap()
         app.buttons["open-live-settings"].tap()
         app.buttons["settings-quick"].tap()
         app.segmentedControls["quick-mode"].buttons.element(boundBy: 1).tap()

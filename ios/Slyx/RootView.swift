@@ -230,6 +230,27 @@ struct PhoneShell: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            PhoneTabs(tab: tab) { tab = $0 }
+                .onChange(of: store.requestedTab) { requested in
+                    guard let requested else { return }
+                    store.requestedTab = nil
+                    tab = requested
+                }
+            .onAppear { if store.mode == "lite" || UserDefaults.standard.bool(forKey: "startLive") { tab = "live" } }
+            .onChange(of: store.mode) { if $0 == "lite" || tab == "favorites" { tab = "live" } }
+        }
+        .background(CanvasBackground())
+        }
+    }
+
+}
+
+struct PhoneTabs: View {
+    @EnvironmentObject var store: AppStore
+    let tab: String
+    let select: (String) -> Void
+
+    var body: some View {
             HStack {
                 if store.mode != "lite" { tabButton("home", "house", store.t("home")) }
                 tabButton("live", "tv", store.t("live"))
@@ -239,27 +260,23 @@ struct PhoneShell: View {
                 tabButton("series", "play.rectangle", store.t("series"))
                 } else {
                     tabButton("favorites","heart.fill",store.t("favorites"))
-                    Button { store.showSettings = true } label: {
+                    Button { if tab == "settings" { store.showSettings = false } else { store.showSettings = true } } label: {
                         VStack(spacing: 2) {
                             Image(systemName: "gear")
                             Text(store.t("settings")).font(.caption2).lineLimit(1)
-                        }.frame(maxWidth: .infinity)
+                        }.frame(maxWidth: .infinity).padding(.vertical,7)
+                        .background { if tab == "settings" { Capsule().fill(spectrum) } }
                     }.foregroundStyle(store.palette.text).accessibilityLabel(store.t("settings")).accessibilityIdentifier("lite-settings")
                 }
             }
-            .onAppear { if store.mode == "lite" || UserDefaults.standard.bool(forKey: "startLive") { tab = "live" } }
-            .onChange(of: store.mode) { if $0 == "lite" || tab == "favorites" { tab = "live" } }
             .padding(.vertical, 8)
             .background(.thinMaterial,in: Capsule()).glass(34)
             .padding(.horizontal, 10).padding(.bottom,5)
-        }
-        .background(CanvasBackground())
-        }
     }
 
     private func tabButton(_ id: String, _ icon: String, _ title: String) -> some View {
         Button {
-            tab = id
+            select(id)
         } label: {
             VStack(spacing: 2) {
                 Image(systemName: icon)

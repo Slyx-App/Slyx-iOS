@@ -52,6 +52,7 @@ struct LocalFilesView: View {
             }
             Section(store.t("audio")) { EqualizerPanel() }
         }
+        .scrollContentBackground(.hidden).background(CanvasBackground())
         .navigationTitle(store.t("local"))
         .alert(store.t("delete"), isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }), presenting: pendingDelete) { track in
             Button(store.t("delete"), role: .destructive) {

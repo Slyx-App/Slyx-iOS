@@ -37,6 +37,7 @@ final class AppStore: ObservableObject {
     @Published var loading = false
     @Published var log: [String] = []
     @Published var showSettings = false
+    @Published var requestedTab: String?
     var pendingLocalPlayback: MovieItem?
     @Published var playing: ChannelItem?
     @Published var queue: [MovieItem] = []
