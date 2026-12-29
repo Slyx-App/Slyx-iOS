@@ -11,7 +11,7 @@ struct HomeView: View {
         let byID = store.index.byID
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                header
+                if visible.isEmpty { header }
                 if visible.isEmpty { QuickSections() }
                 if store.loading || !store.catalogReady { ProgressView() }
                 if store.catalogReady && visible.isEmpty && store.visibleMovies().isEmpty {
@@ -21,13 +21,10 @@ struct HomeView: View {
                     Button(store.t("demo")) { Task { await store.loadDemo() } }
                         .accessibilityIdentifier("load-demo")
                 } else {
-                    if let first = visible.first {
-                        Button {
-                            store.openChannel(first)
-                        } label: {
-                            HomeHero(channel: first)
-                        }
-                        .accessibilityIdentifier("home-banner")
+                    if !visible.isEmpty {
+                        HomeHero(channels: Array(visible.prefix(5)))
+                            .padding(.horizontal,-16).padding(.top,-16)
+                            .overlay(alignment: .top) { header }
                     }
                     if !visible.isEmpty { QuickSections() }
                     if !store.recent.isEmpty {
@@ -525,19 +522,21 @@ struct SearchView: View {
     var body: some View {
         VStack {
             TextField(store.t("search"), text: $query)
-                .textFieldStyle(.roundedBorder)
-                .padding()
+                .padding(14).glass(18).padding()
                 .accessibilityIdentifier("global-search")
             List {
                 if searching { ProgressView() }
                 ForEach(query.isEmpty ? store.index.channels : hits.0) { ch in
-                    Button(ch.name) { store.openChannel(ch) }
-                }
+                    Button { store.openChannel(ch) } label: {
+                        HStack { StationIcon(channel: ch); Text(ch.name).bold() }
+                    }.foregroundStyle(store.palette.text)
+                }.listRowBackground(Color.clear)
                 ForEach(query.isEmpty ? store.index.videos : hits.1) { m in
                     NavigationLink(m.name) { SeriesDetail(item: m, series: m.series) }
-                }
-            }
+                }.listRowBackground(Color.clear)
+            }.scrollContentBackground(.hidden)
         }
+        .navigationTitle(store.t("search"))
         .background(CanvasBackground())
         .task(id: [store.index.identity.uuidString, query]) {
             hits = ([], [])
@@ -588,13 +587,16 @@ struct SourcesView: View {
                 }
             }
             .buttonStyle(.borderless)
+            .listRowBackground(GlassSurface(radius: 18).padding(.vertical,3)).listRowSeparator(.hidden)
             Button(store.t("add")) {
                 editing = SourceRecord(id: UUID().uuidString, profileId: store.currentProfile?.id ?? "guest", name: "", kind: "m3u", url: "", login: "", password: "", mac: "", serial: "", model: "MAG250", enabled: true, refreshOnLaunch: true, epgUrls: [])
             }
-            .accessibilityIdentifier("add-source")
+            .accessibilityIdentifier("add-source").font(.headline).foregroundStyle(.white)
+            .listRowBackground(spectrum.clipShape(Capsule())).listRowSeparator(.hidden)
         }
-        .navigationTitle(store.t("sources")).navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editing, onDismiss: { store.clearVerification() }) { source in
+        .scrollContentBackground(.hidden).background(CanvasBackground())
+        .navigationTitle(store.t("sources")).navigationBarTitleDisplayMode(.large)
+        .fullScreenCover(item: $editing, onDismiss: { store.clearVerification() }) { source in
             SourceEditor(source: source) { store.clearVerification(); editing = nil }
                 .environmentObject(store)
         }
@@ -685,6 +687,7 @@ struct SourceEditor: View {
                     sourceType("xtream", "byServer", "lock.fill", .indigo)
                     sourceType("stalker", "byPortal", "tv", .pink)
                 } else {
+                Group {
                 TextField(store.t("name"), text: $source.name).accessibilityIdentifier("source-name")
                 Picker(store.t("sources"), selection: $source.kind) {
                     Text(store.t("m3u")).tag("m3u")
@@ -731,11 +734,15 @@ struct SourceEditor: View {
                 .disabled(store.loading)
                 .accessibilityIdentifier("source-save")
                 }
+                .listRowBackground(GlassSurface(radius: 16).padding(.vertical, 3))
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 12,leading: 15,bottom: 12,trailing: 15))
+                }
             }
             .scrollContentBackground(.hidden)
             .background(CanvasBackground())
             .onAppear { choosing = source.url.isEmpty && source.name.isEmpty }
-            .navigationTitle(store.t(choosing ? "chooseSource" : "sources")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(store.t(choosing ? "chooseSource" : source.kind)).navigationBarTitleDisplayMode(.large)
             .safeAreaInset(edge: .top) {
                 if let status {
                     Text(status).foregroundStyle(status == "OK" ? Color.green : Color.red)
@@ -746,7 +753,12 @@ struct SourceEditor: View {
             .onChange(of: addressFields) { _ in status = nil; store.clearVerification() }
 
             .scrollDismissesKeyboard(.immediately)
-            .toolbar { Button(store.t("cancel"), action: onClose).accessibilityIdentifier("source-cancel") }
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(action: onClose) { Image(systemName: "arrow.left").frame(width: 40,height: 40).glass(22) }
+                        .accessibilityLabel(store.t("cancel")).accessibilityIdentifier("source-cancel")
+                }
+            }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.item]) { result in
                 if case .success(let url) = result {
                     Task {

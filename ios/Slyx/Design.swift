@@ -6,35 +6,56 @@ let spectrum = LinearGradient(colors: [Color(red: 0.1, green: 0.84, blue: 0.94),
 
 struct CanvasBackground: View {
     @EnvironmentObject var store: AppStore
+    @Environment(\.colorScheme) private var scheme
+    var welcome = false
+
     var body: some View {
-        ZStack {
-            store.palette.bg
-            RadialGradient(colors: [Color(red: 0.32, green: 0.20, blue: 0.76).opacity(0.61), .clear], center: .topTrailing, startRadius: 10, endRadius: 470)
-            RadialGradient(colors: [.cyan.opacity(0.33), .clear], center: .bottomLeading, startRadius: 0, endRadius: 320)
-            RadialGradient(colors: [.pink.opacity(0.22), .clear], center: .bottomTrailing, startRadius: 0, endRadius: 300)
+        let night = scheme == .dark
+        let neon = store.theme == "neon" && store.shell == "classic"
+        let base = night && neon ? Color(red: 0.058, green: 0.06, blue: 0.165) : store.palette.bg
+        let top = neon ? Color(red: 0.29, green: 0.18, blue: 0.62) : store.palette.accent
+        return ZStack {
+            base
+            RadialGradient(colors: [top.opacity(night ? 0.79 : 0.16),.clear], center: .topTrailing, startRadius: 0, endRadius: 660)
+            RadialGradient(colors: [.cyan.opacity(welcome ? 0.51 : 0.12), .clear], center: UnitPoint(x: 0,y: 0.69), startRadius: 0,endRadius: welcome ? 240 : 450)
+            RadialGradient(colors: [.pink.opacity(welcome ? 0.41 : 0.09),.clear],center: UnitPoint(x: 0.93,y: 0.72),startRadius: 0,endRadius: welcome ? 180 : 420)
+            if welcome {
+                RadialGradient(colors: [.blue.opacity(0.47),.clear],center: .bottomLeading,startRadius: 0,endRadius: 247)
+            }
         }.ignoresSafeArea()
+    }
+}
+
+struct GlassSurface: View {
+    var radius: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let dark = scheme == .dark
+        let colors = dark ? [Color.white.opacity(0.18),Color.white.opacity(0.065)] : [Color.white.opacity(0.93),Color.white.opacity(0.55)]
+        let shape = RoundedRectangle(cornerRadius: radius,style: .continuous)
+        return shape.fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.46), .white.opacity(0.08),.white.opacity(0.21)], startPoint: .topLeading, endPoint: .bottomTrailing),lineWidth: 1.15))
+            .shadow(color: .black.opacity(dark ? 0.35 : 0.10), radius: 5,y: 4)
     }
 }
 
 extension View {
     func glass(_ radius: CGFloat = 18) -> some View {
-        background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: radius))
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius))
-            .overlay(RoundedRectangle(cornerRadius: radius).stroke(.white.opacity(0.20)))
-            .shadow(color: .black.opacity(0.16), radius: 5, y: 3)
+        background(GlassSurface(radius: radius))
     }
 }
 
 struct Brand: View {
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 2) {
             if let path = Bundle.main.path(forResource: "slyx-icon-192", ofType: "png"),
                let image = UIImage(contentsOfFile: path) {
-                Image(uiImage: image).resizable().frame(width: 84,height: 84).clipShape(RoundedRectangle(cornerRadius: 22))
+                Image(uiImage: image).resizable().frame(width: 94,height: 94).blendMode(scheme == .dark ? .screen : .normal)
             }
             VStack(spacing: 0) {
-                Text("SlyX").font(.system(size: 48,weight: .heavy,design: .rounded)).italic().tracking(2)
-                Text("PLAYER").font(.caption.bold()).tracking(7)
+                HStack(spacing: 0) { Text("Sly"); Text("X").foregroundStyle(spectrum) }.font(.system(size: 48,weight: .bold,design: .rounded)).italic().scaleEffect(x: 1.18,y: 0.92)
+                Text("PLAYER").font(.caption.bold()).tracking(9)
             }
         }.accessibilityElement(children: .ignore).accessibilityLabel("SlyX Player")
     }
@@ -71,9 +92,9 @@ struct LookSelector: View {
                         }
                     }
                 }.padding(8).background(Color.black.opacity(0.56), in: RoundedRectangle(cornerRadius: 12))
-                Text(store.t(name)).font(.caption.bold())
+                HStack(spacing: 5) { if store.shell == name { Circle().fill(.cyan).frame(width: 8,height: 8) }; Text(store.t(name)).font(.caption.bold()) }
             }
-            .padding(8).frame(maxWidth: 148).glass()
+            .padding(8).frame(maxWidth: 148).glass().shadow(color: store.shell == name ? .cyan.opacity(0.42) : .clear, radius: 10)
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(store.shell == name ? Color.cyan : Color.clear, lineWidth: 2))
         }.buttonStyle(.plain).accessibilityIdentifier("look-" + name)
             .accessibilityAddTraits(store.shell == name ? .isSelected : [])
@@ -99,7 +120,7 @@ struct SectionHeader: View {
     let name: String
     var body: some View {
         HStack(spacing: 9) {
-            Text(store.t(name)).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.65)
+            if name != "home" { Text(store.t(name)).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.65) }
             Spacer()
             NavigationLink { SourcesView() } label: { Image(systemName: "plus.square.on.square").frame(width: 40,height: 40).glass(22) }
                 .accessibilityLabel(store.t("sources")).accessibilityIdentifier("add-" + name)
@@ -175,24 +196,56 @@ struct PosterCard: View {
 
 struct HomeHero: View {
     @EnvironmentObject var store: AppStore
-    let channel: ChannelItem
+    let channels: [ChannelItem]
+    @State private var selected = 0
+
     var body: some View {
+        TabView(selection: $selected) {
+            ForEach(channels.indices, id: \.self) { i in
+                slide(channels[i]).tag(i)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .frame(height: 425)
+        .onChange(of: channels.count) { count in if selected >= count { selected = 0 } }
+    }
+
+    private func slide(_ channel: ChannelItem) -> some View {
         ZStack(alignment: .bottomLeading) {
-            LinearGradient(colors: [Color(red: 0.72,green: 0.29,blue: 0.35),store.palette.bg], startPoint: .top, endPoint: .bottom)
-            Circle().fill(.orange.opacity(0.32)).frame(width: 134,height: 134)
-                .frame(maxWidth: .infinity,maxHeight: .infinity,alignment: .topTrailing).padding(25)
+            LinearGradient(colors: [Color(red: 0.77,green: 0.30,blue: 0.34),Color(red: 0.29,green: 0.15,blue: 0.26),store.palette.bg], startPoint: .top, endPoint: .bottom)
+            Path { p in
+                p.move(to: CGPoint(x: 0,y: 311))
+                p.addLine(to: CGPoint(x: 1400,y: -105))
+                p.addLine(to: CGPoint(x: 1400,y: 425))
+                p.addLine(to: CGPoint(x: 0,y: 425))
+            }.fill(.black.opacity(0.19))
+            Circle().fill(.white.opacity(0.22)).frame(width: 151,height: 151)
+                .frame(maxWidth: .infinity,maxHeight: .infinity,alignment: .topTrailing).padding(32).padding(.top,43)
             if let url = URL(string: channel.logo), !channel.logo.isEmpty {
                 AsyncImage(url: url) { image in image.resizable().scaledToFit() } placeholder: { Color.clear }
-                    .frame(height: 130).frame(maxWidth: .infinity,maxHeight: .infinity,alignment: .topTrailing).padding()
+                    .frame(height: 130).frame(maxWidth: .infinity,maxHeight: .infinity,alignment: .topTrailing).padding(42).padding(.top,43)
             }
             VStack(alignment: .leading,spacing: 12) {
                 Text(store.groupName(channel.group)).foregroundStyle(.mint).font(.caption.bold())
                 Text(channel.name).font(.largeTitle.bold()).lineLimit(2)
                 ProgrammeSummary(channel: channel)
-                Label(store.t("watchNow"),systemImage: "play.fill").font(.headline)
-                    .padding(.horizontal,24).padding(.vertical,13).background(spectrum,in: Capsule())
+                HStack(spacing: 10) {
+                    Button { store.openChannel(channel) } label: {
+                        Label(store.t("watchNow"),systemImage: "play.fill").font(.headline)
+                            .padding(.horizontal,22).frame(height: 46).background(spectrum,in: Capsule())
+                    }.accessibilityIdentifier("home-banner")
+                    Button { store.toggleFavorite(channel) } label: {
+                        Image(systemName: channel.favorite ? "heart.fill" : "heart").frame(width: 46,height: 46).glass(24)
+                    }.accessibilityLabel(store.t("favorites")).accessibilityIdentifier("home-favorite")
+                    HStack(spacing: 5) {
+                        ForEach(channels.indices,id: \.self) { i in
+                            Capsule().fill(i == selected ? Color.cyan : Color.white.opacity(0.38))
+                                .frame(width: i == selected ? 18 : 5,height: 5)
+                        }
+                    }.accessibilityHidden(true)
+                }.buttonStyle(.plain)
             }.foregroundStyle(.white).padding(18)
-        }.frame(height: 340).clipShape(RoundedRectangle(cornerRadius: 22))
+        }.clipped()
     }
 }
 

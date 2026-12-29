@@ -52,7 +52,11 @@ struct RootView: View {
             PlayerView(title: item.title, url: item.url, isLive: item.live).id(item.id)
                 .environmentObject(store)
         }
-        .sheet(isPresented: $store.showSettings) {
+        .fullScreenCover(isPresented: $store.showSettings, onDismiss: {
+            guard let item = store.pendingLocalPlayback else { return }
+            store.pendingLocalPlayback = nil
+            Task { await store.launchVideo(item, episode: false) }
+        }) {
             SettingsView().environmentObject(store)
         }
         .alert(store.t("error"), isPresented: Binding(get: { store.errorText != nil }, set: { if !$0 { store.errorText = nil } })) { Button("OK") { store.errorText = nil } } message: { Text(store.errorText ?? "") }
@@ -83,20 +87,43 @@ struct PlaybackItem: Identifiable {
 
 struct WhoView: View {
     @EnvironmentObject var store: AppStore
+    @State private var adding = false
+    @State private var changes = false
     @State private var remote = false
     @State private var pinProfile: Profile?
     @State private var pin = ""
     @State private var newName = ""
     @State private var newPin = ""
+    private var profileFields: some View {
+            HStack {
+                TextField(store.t("name"), text: $newName)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("new-profile-name")
+                SecureField(store.t("pin"), text: $newPin)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("new-profile-pin")
+                Button(store.t("add")) {
+                    let name = newName.trimmingCharacters(in: .whitespaces)
+                    guard !name.isEmpty else { return }
+                    store.addProfile(name: name, pin: newPin)
+                    newName = ""
+                    newPin = ""
+                    adding = false
+                }
+                .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("add-profile")
+            }
+            .padding(.horizontal)
+    }
 
-    var body: some View {
-        ScrollView {
-        VStack(spacing: 19) {
-            Brand()
-            Text(store.t("who")).font(.title.bold()).foregroundStyle(store.palette.text)
-            Text(store.t("welcome")).font(.footnote).foregroundStyle(store.palette.secondary)
-            Button { remote = true } label: { Label(store.t("remote"), systemImage: "appletvremote.gen1") }.padding(.horizontal,22).padding(.vertical,12).glass(25).foregroundStyle(store.palette.text).accessibilityIdentifier("open-remote")
-            ScrollView(.horizontal, showsIndicators: false) {
+    private var profileRow: some View {
+        ViewThatFits(in: .horizontal) {
+            profileButtons.fixedSize(horizontal: true, vertical: false)
+            ScrollView(.horizontal, showsIndicators: false) { profileButtons }
+        }
+    }
+
+    private var profileButtons: some View {
                 HStack(spacing: 30) {
                     ForEach(store.profiles.filter { !store.hiddenProfileIDs.contains($0.id) }) { profile in
                         Button {
@@ -120,30 +147,15 @@ struct WhoView: View {
                     }.accessibilityIdentifier("open-settings")
                 .foregroundStyle(store.palette.text)
                 }
-                .padding(.horizontal,24)
-            }
-            Text(store.t("appearance")).font(.headline)
-            LookSelector().padding(.horizontal, 34)
+                .padding(.horizontal,16).padding(.vertical,10)
+    }
+
+    private var themeTools: some View {
+            HStack(spacing: 12) {
+                Button { changes = true } label: { Label(store.t("change"),systemImage: "star.fill").font(.caption.bold()) }
+                    .padding(.horizontal,12).frame(height: 40).glass(21)
             HStack {
-                TextField(store.t("name"), text: $newName)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("new-profile-name")
-                SecureField(store.t("pin"), text: $newPin)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("new-profile-pin")
-                Button(store.t("add")) {
-                    let name = newName.trimmingCharacters(in: .whitespaces)
-                    guard !name.isEmpty else { return }
-                    store.addProfile(name: name, pin: newPin)
-                    newName = ""
-                    newPin = ""
-                }
-                .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityIdentifier("add-profile")
-            }
-            .padding(.horizontal)
-            HStack {
-                Text(store.t("theme"))
+
                 Picker(store.t("theme"), selection: $store.theme) {
                     Text(store.t("neon")).tag("neon")
                     Text(store.t("globus")).tag("globus")
@@ -152,15 +164,38 @@ struct WhoView: View {
                     Text(store.t("ocean")).tag("ocean")
                     Text(store.t("gold")).tag("gold")
                 }
-                .accessibilityIdentifier("theme-picker")
+                .accessibilityIdentifier("theme-picker").tint(store.palette.text).glass(20)
             }
-            Spacer()
+            }
+    }
+
+    var body: some View {
+        GeometryReader { area in
+        ScrollView {
+        VStack(spacing: 18) {
+            Brand()
+            Text(store.t("who")).font(.largeTitle.bold()).foregroundStyle(store.palette.text)
+            Text(store.t("welcome")).font(.footnote).foregroundStyle(store.palette.secondary)
+            Button { remote = true } label: { Label(store.t("remote"), systemImage: "appletvremote.gen1") }.padding(.horizontal,22).padding(.vertical,12).glass(25).foregroundStyle(store.palette.text).accessibilityIdentifier("open-remote")
+            profileRow
+            Text(store.t("appearance")).font(.headline)
+            LookSelector().padding(.horizontal, 34)
+            if adding { profileFields } else {
+                Button { adding = true } label: { Label(store.t("add") + " · " + store.t("profiles"),systemImage: "person.badge.plus") }
+                    .font(.subheadline.bold()).padding(.horizontal,22).frame(height: 44).glass(22)
+                    .accessibilityIdentifier("new-profile")
+            }
+            themeTools
+            Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").font(.caption).foregroundStyle(store.palette.secondary)
         }
-        .padding(.top, 34)
+        .padding(.vertical, 22)
         .frame(maxWidth: 560)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: area.size.height)
         }
-        .background(CanvasBackground())
+        }
+        .foregroundStyle(store.palette.text)
+        .background(CanvasBackground(welcome: true))
+        .alert(store.t("change"), isPresented: $changes) { Button("OK") {} } message: { Text(store.t("newFeatures")) }
         .sheet(isPresented: $remote) { NavigationStack { RemoteView() } }
         .alert(store.t("pin"), isPresented: Binding(get: { pinProfile != nil }, set: { if !$0 { pinProfile = nil } })) {
             SecureField(store.t("pin"), text: $pin)
@@ -215,9 +250,10 @@ struct PhoneShell: View {
             .onAppear { if store.mode == "lite" || UserDefaults.standard.bool(forKey: "startLive") { tab = "live" } }
             .onChange(of: store.mode) { if $0 == "lite" || tab == "favorites" { tab = "live" } }
             .padding(.vertical, 8)
-            .glass(34)
-            .padding(.horizontal, 8)
+            .background(.thinMaterial,in: Capsule()).glass(34)
+            .padding(.horizontal, 10).padding(.bottom,5)
         }
+        .background(CanvasBackground())
         }
     }
 

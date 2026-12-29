@@ -78,14 +78,9 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["source-groups"].exists)
         app.buttons["source-save"].tap()
         XCTAssertTrue(app.buttons["add-source"].waitForExistence(timeout: 12))
-        if app.buttons["BackButton"].waitForExistence(timeout: 3) {
-            app.buttons["BackButton"].tap()
-        }
-        if app.buttons["settings-close"].waitForExistence(timeout: 3) {
-            app.buttons["settings-close"].tap()
-        } else {
-            app.swipeDown()
-        }
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["settings-close"].waitForExistence(timeout: 8))
+        app.buttons["settings-close"].tap()
         XCTAssertTrue(app.buttons["tab-live"].waitForExistence(timeout: 5))
         app.buttons["tab-live"].tap()
         let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-' AND identifier CONTAINS '|'")).firstMatch
@@ -216,6 +211,7 @@ final class SlyxUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-slyx-reset"]
         app.launch()
+        app.buttons["new-profile"].tap()
         let name = app.textFields["new-profile-name"]
         name.tap()
         name.typeText("Test")
@@ -388,6 +384,7 @@ final class SlyxUITests: XCTestCase {
         XCTAssertFalse(add.isEnabled)
         attach(app, name: "local-library")
         file.tap()
+        XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["video-ready-VLC"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.descendants(matching: .any)["player-progress"].exists)
         app.buttons["player-close"].tap()
@@ -489,6 +486,9 @@ final class SlyxUITests: XCTestCase {
         app.launchArguments = ["-slyx-reset"]
         app.launch()
         XCTAssertTrue(app.buttons["profile-guest"].waitForExistence(timeout: 12))
+        XCUIDevice.shared.orientation = .portrait
+        attach(app, name: "tablet-welcome")
+        XCUIDevice.shared.orientation = .landscapeLeft
         attach(app, name: "ipad-welcome")
         app.buttons["profile-guest"].tap()
         XCTAssertFalse(app.buttons["tab-home"].exists)
@@ -504,9 +504,12 @@ final class SlyxUITests: XCTestCase {
             app.buttons["side-sources"].tap()
             attach(app, name: "ipad-sources")
             app.buttons["add-source"].tap()
-            attach(app, name: "ipad-add")
+            XCUIDevice.shared.orientation = .portrait
+            attach(app, name: "tablet-add")
             app.buttons["choose-stalker"].tap()
             XCTAssertTrue(app.textFields["source-mac"].waitForExistence(timeout: 8))
+            attach(app, name: "tablet-stalker")
+            XCUIDevice.shared.orientation = .landscapeLeft
             attach(app, name: "ipad-stalker")
         }
     }

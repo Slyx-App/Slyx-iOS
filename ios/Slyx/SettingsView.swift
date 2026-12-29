@@ -63,8 +63,8 @@ struct SettingsView: View {
                 }.padding()
             }
             .background(CanvasBackground())
-            .navigationTitle(store.t("settings")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button(store.t("cancel")) { dismiss() }.accessibilityIdentifier("settings-close") }
+            .navigationTitle(store.t("settings")).navigationBarTitleDisplayMode(.large)
+            .toolbar { Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 40,height: 40).glass(22) }.accessibilityLabel(store.t("cancel")).accessibilityIdentifier("settings-close") }
         }
         .onDisappear { store.persistSettings() }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
@@ -95,6 +95,7 @@ struct SettingsView: View {
         case "local": LocalFilesView()
         default:
             Form {
+                Group {
                 switch key {
                 case "quick":
                     Picker(store.t("full"), selection: $store.mode) {
@@ -124,6 +125,7 @@ struct SettingsView: View {
                 case "start": startPage
                 default: EmptyView()
                 }
+                }.listRowBackground(GlassSurface(radius: 15).padding(.vertical,2)).listRowSeparator(.hidden)
             }
             .scrollContentBackground(.hidden)
             .background(CanvasBackground())

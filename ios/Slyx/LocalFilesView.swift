@@ -78,8 +78,12 @@ struct LocalFilesView: View {
     }
 
     private func play(_ item: MovieItem) {
-        if store.showSettings { store.showSettings = false }
-        Task { try? await Task.sleep(nanoseconds: 450_000_000); await store.launchVideo(item, episode: false) }
+        if store.showSettings {
+            store.pendingLocalPlayback = item
+            store.showSettings = false
+        } else {
+            Task { await store.launchVideo(item, episode: false) }
+        }
     }
 }
 
