@@ -35,6 +35,11 @@ struct PlayerView: View {
     @State private var duration = 0.0
     @State private var dragging = false
     @State private var videoReady = false
+    #if DEBUG
+    @State private var firstFixtureTime: Double?
+    @State private var heldFixtureFrame = false
+    private let holdFixture = CommandLine.arguments.contains("-hold-fixture-frame")
+    #endif
     @State private var started = Date()
     @State private var firstFrame: Int?
     @AppStorage("compressor") private var compressor = false
@@ -154,7 +159,7 @@ struct PlayerView: View {
             if let channel = store.playing { StationIcon(channel: channel) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline).lineLimit(1)
-                Text(engineName).accessibilityIdentifier(videoReady ? "video-ready-" + engineName : "video-waiting").font(.caption).foregroundStyle(.white.opacity(0.7))
+                Text(engineName).accessibilityIdentifier(outputIdentifier).font(.caption).foregroundStyle(.white.opacity(0.7))
             }
             Spacer()
             Button { tone = true } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }.accessibilityLabel(store.t("eq")).accessibilityIdentifier("player-eq")
@@ -267,6 +272,28 @@ struct PlayerView: View {
         .hoverEffect(.highlight)
     }
 
+    private var outputIdentifier: String {
+        #if DEBUG
+        if useVlc && heldFixtureFrame { return "fixture-frame-held" }
+        #endif
+        return videoReady ? "video-ready-" + engineName : "video-waiting"
+    }
+
+    #if DEBUG
+    // Keep a decoded frame available while XCTest takes a snapshot on a busy simulator.
+    // Require two clock samples during actual video playback before pausing the fixture.
+    private func captureFixtureFrame() {
+        guard holdFixture, useVlc, videoReady, !heldFixtureFrame,
+              let movie = store.playingMovie, movie.id.hasPrefix("fixture-") else { return }
+        let current = vlc.elapsed
+        guard let initial = firstFixtureTime else { firstFixtureTime = current; return }
+        guard current >= initial + 1, current >= 3 else { return }
+        manuallyPaused = true
+        vlc.pause()
+        heldFixtureFrame = true
+    }
+    #endif
+
     private var engineName: String {
         useVlc ? "VLC" : "AVPlayer"
     }
@@ -282,6 +309,10 @@ struct PlayerView: View {
         stallSeconds = 0
         started = Date()
         firstFrame = nil
+        #if DEBUG
+        firstFixtureTime = nil
+        heldFixtureFrame = false
+        #endif
         videoReady = false
         trackPreferencesSet = false
         manuallyPaused = false
@@ -332,6 +363,9 @@ struct PlayerView: View {
     private func tick() {
         videoReady = useVlc ? vlc.videoReady : (layerView?.playerLayer.isReadyForDisplay == true && player.currentTime().seconds > 0.2)
         if videoReady && firstFrame == nil { firstFrame = Int(Date().timeIntervalSince(started) * 1000) }
+        #if DEBUG
+        if holdFixture { captureFixtureFrame() }
+        #endif
         if useVlc && !resumed && vlc.elapsed > 0 && !mediaKey.isEmpty {
             resumed = true
             let saved = UserDefaults.standard.double(forKey: mediaKey)

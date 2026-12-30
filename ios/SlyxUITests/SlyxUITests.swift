@@ -504,9 +504,9 @@ final class SlyxUITests: XCTestCase {
         let app = XCUIApplication()
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
-        app.launchArguments = ["-slyx-reset", "-fixture-" + ext]
+        app.launchArguments = ["-slyx-reset", "-fixture-" + ext, "-hold-fixture-frame"]
         app.launch()
-        let started = app.staticTexts["video-ready-VLC"].waitForExistence(timeout: 30)
+        let started = app.staticTexts["fixture-frame-held"].waitForExistence(timeout: 45)
         var image = XCUIScreen.main.screenshot()
         for _ in 0..<8 where !hasColorBars(image) {
             Thread.sleep(forTimeInterval: 0.5)
