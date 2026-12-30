@@ -256,7 +256,16 @@ struct SettingsView: View {
                 Text(store.t("guideInterval")).tag("interval")
                 Text(store.t("guideWeek")).tag("weekly")
             }.accessibilityIdentifier("guide-mode")
-            Toggle(store.t("wifi"), isOn: $store.wifiOnly).accessibilityIdentifier("settings-wifi")
+            HStack(spacing: 12) {
+                Image(systemName: "wifi").foregroundStyle(.white)
+                    .frame(width: 32, height: 32).background(.blue.gradient, in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+                Text(store.t("wifi")).font(.subheadline.bold()).accessibilityHidden(true)
+                Spacer(minLength: 4)
+                Toggle(store.t("wifi"), isOn: $store.wifiOnly)
+                    .labelsHidden().accessibilityLabel(store.t("wifi"))
+                    .accessibilityIdentifier("settings-wifi")
+            }.padding(.vertical, 6)
             if store.refreshMode == "weekly" { NavigationLink(store.t("guideWeek")) { WeekPlan() } }
             if store.refreshMode == "daily" {
                 DatePicker(store.t("guideDaily"), selection: Binding(get: {

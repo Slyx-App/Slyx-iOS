@@ -104,6 +104,21 @@ jobs:
           echo "SIM=$runtime" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$runtime" -b
 
+      - name: Дождаться первого запуска на симуляторе до управления касаниями
+        if: matrix.suite != 'benchmark'
+        timeout-minutes: 5
+        run: |
+          xcrun simctl install "$SIM" Products/Debug-iphonesimulator/Slyx.app
+          xcrun simctl launch "$SIM" app.slyx.player -slyx-reset
+          data=$(xcrun simctl get_app_container "$SIM" app.slyx.player data)
+          for i in $(seq 1 90); do
+            if [ -s "$data/Documents/slyx-launch.txt" ]; then break; fi
+            sleep 1
+          done
+          test -s "$data/Documents/slyx-launch.txt"
+          xcrun simctl terminate "$SIM" app.slyx.player
+          xcrun simctl uninstall "$SIM" app.slyx.player
+
       - name: UI-тесты и снимки
         if: matrix.suite != 'benchmark'
         timeout-minutes: 65

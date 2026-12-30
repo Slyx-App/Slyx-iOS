@@ -369,8 +369,10 @@ struct GuideView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 0) {
                         ForEach(0..<6, id: \.self) { i in
-                            Text(Date(timeIntervalSince1970: start + Double(i) * 3600), style: .time)
+                            let mark = start + Double(i) * 3600
+                            Text(Date(timeIntervalSince1970: mark), style: .time)
                                 .font(.caption.monospacedDigit()).frame(width: hour, alignment: .leading)
+                                .opacity(now >= start && now < start + 21600 && now > mark - 960 && now < mark + 2160 ? 0 : 1)
                         }
                     }.padding(.leading, 94)
                     .frame(height: 26)

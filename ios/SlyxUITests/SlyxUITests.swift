@@ -323,11 +323,14 @@ final class SlyxUITests: XCTestCase {
             return
         }
         for target in [before == "0" ? "1" : "0", before] {
-            let switchCenter = control.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
-                .withOffset(CGVector(dx: -25, dy: 0))
-            switchCenter.tap()
+            if control.frame.width < 90 {
+                control.tap()
+            } else {
+                control.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                    .withOffset(CGVector(dx: -25, dy: 0)).tap()
+            }
             let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", target), object: control)
-            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 8), .completed, control.identifier)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 12), .completed, control.identifier)
         }
     }
 
