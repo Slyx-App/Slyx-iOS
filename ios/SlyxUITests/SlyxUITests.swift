@@ -302,12 +302,18 @@ final class SlyxUITests: XCTestCase {
     }
 
     private func toggleTwice(_ control: XCUIElement) {
-        let before = control.value as? String
-        let hit = control.coordinate(withNormalizedOffset: CGVector(dx: 0.94,dy: 0.5))
-        hit.tap()
-        XCTAssertNotEqual(control.value as? String, before)
-        hit.tap()
-        XCTAssertEqual(control.value as? String, before)
+        XCTAssertTrue(control.waitForExistence(timeout: 8))
+        guard let before = control.value as? String, ["0","1"].contains(before) else {
+            XCTFail("Missing initial switch state")
+            return
+        }
+        for target in [before == "0" ? "1" : "0", before] {
+            let switchCenter = control.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -25, dy: 0))
+            switchCenter.tap()
+            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", target), object: control)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 8), .completed, control.identifier)
+        }
     }
 
     func testVizoAndLite() {

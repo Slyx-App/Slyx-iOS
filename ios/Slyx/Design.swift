@@ -162,6 +162,7 @@ struct OnAirPreview: View {
                         .task(id: channel.id) { store.startPreview(channel) }
                         .onDisappear { store.pausePreview() }
                 }
+                LinearGradient(colors: [.black.opacity(0.52), .clear, .black.opacity(0.82)], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading) {
                     Text("● " + store.t("onAir").uppercased()).font(.caption2.bold()).foregroundStyle(.red)
                     Spacer()
@@ -211,6 +212,28 @@ struct HomeHero: View {
         .onChange(of: channels.count) { count in if selected >= count { selected = 0 } }
     }
 
+    private func featuredProgramme(_ channel: ChannelItem) -> some View {
+        TimelineView(.periodic(from: .now, by: 60)) { _ in
+            let show = store.currentProgramme(channel.id)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(store.groupName(channel.group)).foregroundStyle(.mint).font(.caption.bold())
+                Text(show?.title ?? channel.name).font(.system(.largeTitle, design: .rounded).weight(.heavy))
+                    .lineLimit(2).minimumScaleFactor(0.8)
+                if let show {
+                    HStack {
+                        Text(channel.name).lineLimit(1)
+                        Text(Date(timeIntervalSince1970: show.start),style: .time)
+                        Text("–")
+                        Text(Date(timeIntervalSince1970: show.stop),style: .time)
+                    }.font(.caption.bold()).foregroundStyle(.white.opacity(0.78))
+                    if !show.detail.isEmpty {
+                        Text(show.detail).font(.subheadline).lineLimit(3).foregroundStyle(.white.opacity(0.9))
+                    }
+                }
+            }
+        }
+    }
+
     private func slide(_ channel: ChannelItem) -> some View {
         ZStack(alignment: .bottomLeading) {
             LinearGradient(colors: [Color(red: 0.77,green: 0.30,blue: 0.34),Color(red: 0.29,green: 0.15,blue: 0.26),store.palette.bg], startPoint: .top, endPoint: .bottom)
@@ -227,9 +250,7 @@ struct HomeHero: View {
                     .frame(height: 130).frame(maxWidth: .infinity,maxHeight: .infinity,alignment: .topTrailing).padding(42).padding(.top,43)
             }
             VStack(alignment: .leading,spacing: 12) {
-                Text(store.groupName(channel.group)).foregroundStyle(.mint).font(.caption.bold())
-                Text(channel.name).font(.largeTitle.bold()).lineLimit(2)
-                ProgrammeSummary(channel: channel)
+                featuredProgramme(channel)
                 HStack(spacing: 10) {
                     Button { store.openChannel(channel) } label: {
                         Label(store.t("watchNow"),systemImage: "play.fill").font(.headline)

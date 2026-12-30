@@ -40,7 +40,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 16) {
+                VStack(spacing: 12) {
                     if store.mode == "lite" {
                         Picker(store.t("full"), selection: $store.mode) {
                             Text(store.t("full")).tag("full")
@@ -70,8 +70,16 @@ struct SettingsView: View {
                 }.padding()
             }
             .background(CanvasBackground())
-            .navigationTitle(store.t("settings")).navigationBarTitleDisplayMode(.large)
-            .toolbar { Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 40,height: 40).glass(22) }.accessibilityLabel(store.t("cancel")).accessibilityIdentifier("settings-close") }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Text(store.t("settings")).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 40,height: 40).glass(22) }
+                        .accessibilityLabel(store.t("cancel")).accessibilityIdentifier("settings-close")
+                }
+            }
         }
         .safeAreaInset(edge: .bottom,spacing: 0) {
             if width == .compact && store.currentProfile != nil {
@@ -248,6 +256,7 @@ struct SettingsView: View {
                 Text(store.t("guideInterval")).tag("interval")
                 Text(store.t("guideWeek")).tag("weekly")
             }.accessibilityIdentifier("guide-mode")
+            Toggle(store.t("wifi"), isOn: $store.wifiOnly).accessibilityIdentifier("settings-wifi")
             if store.refreshMode == "weekly" { NavigationLink(store.t("guideWeek")) { WeekPlan() } }
             if store.refreshMode == "daily" {
                 DatePicker(store.t("guideDaily"), selection: Binding(get: {
@@ -263,7 +272,6 @@ struct SettingsView: View {
             if let progress = store.refreshProgress { ProgressView(value: progress) } else if store.loading { ProgressView() }
             if !store.refreshStatus.isEmpty { Text(store.refreshStatus).font(.footnote) }
             Button(store.t("guideClear"), role: .destructive) { store.clearGuide() }.disabled(store.programmes.isEmpty)
-            Toggle(store.t("wifi"), isOn: $store.wifiOnly).accessibilityIdentifier("settings-wifi")
             Stepper("\(store.t("days")): \(store.keepDays)", value: $store.keepDays, in: 1...14)
                 .accessibilityIdentifier("settings-days")
             Stepper(store.t("hours") + " · " + String(store.refreshHours), value: $store.refreshHours, in: 1...72)

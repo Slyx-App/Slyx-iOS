@@ -245,7 +245,7 @@ struct PlayerView: View {
         .padding(.bottom, 6)
         .padding(.top, 10)
         .foregroundStyle(.white)
-        .background(LinearGradient(colors: [.clear, .black.opacity(0.72)], startPoint: .top, endPoint: .bottom))
+        .background(LinearGradient(colors: [.clear, .black.opacity(0.62), .black.opacity(0.92)], startPoint: .top, endPoint: .bottom).padding(.top,-36))
     }
 
     private func control(_ icon: String, _ id: String, action: @escaping () -> Void) -> some View {

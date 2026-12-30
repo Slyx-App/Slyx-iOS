@@ -26,7 +26,6 @@ struct HomeView: View {
                             .padding(.horizontal,-16).padding(.top,-16)
                             .overlay(alignment: .top) { header }
                     }
-                    if !visible.isEmpty { QuickSections() }
                     if !store.recent.isEmpty {
                     Text(store.t("continue")).font(.headline).foregroundStyle(store.palette.text)
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -37,6 +36,7 @@ struct HomeView: View {
                         }
                     }
                     }
+                    if !visible.isEmpty { QuickSections() }
                     ForEach([false,true], id: \.self) { shows in
                         let titles = Array((shows ? store.index.shows : store.index.films).prefix(16))
                         if !titles.isEmpty {
@@ -262,6 +262,22 @@ struct GuideView: View {
     @State private var filter = "all"
     @State private var matches = [ChannelItem]()
     @State private var now = Date().timeIntervalSince1970
+    private func guideSummary(_ channel: ChannelItem) -> some View {
+        TimelineView(.periodic(from: .now, by: 60)) { _ in
+            VStack(alignment: .leading, spacing: 4) {
+                if let event = store.currentProgramme(channel.id) {
+                    HStack(spacing: 4) {
+                        Text(store.t("nowPlaying"))
+                        Text(Date(timeIntervalSince1970: event.start), style: .time)
+                        Text("–")
+                        Text(Date(timeIntervalSince1970: event.stop), style: .time)
+                    }.foregroundStyle(.cyan).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(channel.name + " · " + event.title).font(.subheadline.bold()).lineLimit(2)
+                } else { Text(channel.name).font(.subheadline.bold()) }
+            }
+        }
+    }
+
     private let hour: CGFloat = 155
 
     var body: some View {
@@ -273,7 +289,7 @@ struct GuideView: View {
             HStack {
                 if let current = channels.first {
                     StationIcon(channel: current)
-                    VStack(alignment: .leading) { Text(current.name).font(.caption.bold()); ProgrammeSummary(channel: current) }
+                    guideSummary(current)
                 }
                 Spacer()
                 Button(store.t("archive")) {
