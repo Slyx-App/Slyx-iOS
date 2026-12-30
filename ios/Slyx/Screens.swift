@@ -104,32 +104,55 @@ struct LiveView: View {
     private var filtered: [ChannelItem] {
         group.isEmpty && query.isEmpty && sort == "default" ? store.index.channels : results
     }
+    @State private var choices: String?
+
+    private func option(_ title: String, _ key: String, sorting: Bool = false) -> some View {
+        let active = sorting ? sort == key : group == key
+        return Button {
+            if sorting { sort = key } else { group = key }
+            choices = nil
+        } label: {
+            Text(title).font(.subheadline.bold()).padding(.horizontal, 14).frame(height: 44)
+                .background { if active { Capsule().fill(spectrum) } }.glass(22)
+        }
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityIdentifier(sorting ? "sort-" + key : (key.isEmpty ? "category-all" : "category-option"))
+    }
+
+    private var choiceStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 8) {
+                if choices == "sort" {
+                    option(store.t("standard"), "default", sorting: true)
+                    option(store.t("byName"), "name", sorting: true)
+                } else {
+                    option(store.t("all"), "")
+                    option(store.t("favorites"), "__fav")
+                    option(store.t("recent"), "__recent")
+                    if store.shell != "vizo" || groups {
+                        ForEach(store.index.names, id: \.self) { name in option(store.groupName(name), name) }
+                    }
+                }
+            }.padding(.horizontal)
+        }.frame(height: 48).foregroundStyle(store.palette.text)
+    }
+
     @ViewBuilder private var controls: some View {
             HStack(spacing: 8) {
-                Menu {
-                    Button(store.t("all")) { group = "" }
-                    Button(store.t("favorites")) { group = "__fav" }
-                    Button(store.t("recent")) { group = "__recent" }
-                    if store.shell != "vizo" || groups {
-                        ForEach(store.index.names, id: \.self) { name in Button(store.groupName(name)) { group = name } }
-                    }
-                } label: {
+                Button { choices = choices == "category" ? nil : "category" } label: {
                     Text(category + " · " + String(filtered.count)).font(.subheadline.bold()).lineLimit(1)
                         .padding(.horizontal,15).frame(height: 44).foregroundStyle(.white).background(spectrum, in: Capsule())
                 }.accessibilityIdentifier("live-category")
-                Menu {
-                    Picker(store.t("sort"), selection: $sort) {
-                        Text(store.t("standard")).tag("default")
-                        Text(store.t("byName")).tag("name")
-                    }
-                } label: { Text(store.t("sort")).font(.caption.bold()).padding(.horizontal,12).frame(height: 44).glass(22) }
-                    .accessibilityIdentifier("live-sort")
+                Button { choices = choices == "sort" ? nil : "sort" } label: {
+                    Text(store.t(sort == "name" ? "byName" : "sort")).font(.caption.bold()).padding(.horizontal,12).frame(height: 44).glass(22)
+                }.accessibilityIdentifier("live-sort")
                 if let channel = filtered.first {
                     Button { schedule = channel } label: { Image(systemName: "calendar").frame(width: 44,height: 44).glass(22) }
                         .accessibilityIdentifier("live-schedule").accessibilityLabel(store.t("program"))
                 }
                 Spacer(minLength: 0)
             }.foregroundStyle(store.palette.text).padding(.horizontal)
+            if choices != nil { choiceStrip }
             TextField(store.t("search"), text: $query).padding(13).glass(15)
                 .padding(.horizontal).accessibilityIdentifier("live-search")
     }
@@ -740,6 +763,47 @@ struct SourceEditor: View {
     @State private var choosing = false
     @State private var importing = false
 
+    @FocusState private var urlFocused: Bool
+
+    private var sourceActions: some View {
+        VStack(spacing: 10) {
+            if !store.checkedGroups.isEmpty {
+                NavigationLink(store.t("sourceGroups")) { GroupSelection(source: $source) }
+                    .accessibilityIdentifier("source-groups")
+            }
+            if store.loading { ProgressView() }
+            HStack(spacing: 12) {
+                Button(store.t("check")) {
+                    urlFocused = false
+                    if source.kind == "stalker" && source.mac.isEmpty { source.mac = randomMac() }
+                    status = nil
+                    Task {
+                        let candidate = source
+                        let result = await store.checkAndSave(candidate, checkOnly: true)
+                        if candidate == source { status = result ?? "OK" }
+                    }
+                }
+                .buttonStyle(GlassChip())
+                .disabled(store.loading || !store.catalogReady)
+                .accessibilityIdentifier("source-check")
+                Button(store.t("save")) {
+                    urlFocused = false
+                    Task {
+                        let err = await store.checkAndSave(source)
+                        status = err
+                        if err == nil { onClose() }
+                    }
+                }
+                .disabled(store.loading)
+                .font(.headline).foregroundStyle(.white).padding(.horizontal,22).frame(minHeight: 44).background(spectrum,in: Capsule())
+                .accessibilityIdentifier("source-save")
+            }
+        }
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background(.ultraThinMaterial)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -760,7 +824,7 @@ struct SourceEditor: View {
                 TextField(source.kind == "m3u" ? store.t("url") : source.kind == "xtream" ? store.t("server") : store.t("portal"), text: $source.url)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled().keyboardType(.URL)
-                    .privacySensitive().accessibilityIdentifier("source-url")
+                    .focused($urlFocused).privacySensitive().accessibilityIdentifier("source-url")
                 providerFields
                 if source.kind == "m3u" {
                     Button(store.t("file")) { importing = true }.accessibilityIdentifier("source-file")
@@ -769,32 +833,7 @@ struct SourceEditor: View {
                 Toggle(store.t("enabled"), isOn: $source.enabled)
                 Toggle(store.t("sourceAuto"), isOn: $source.refreshOnLaunch)
                 Toggle(store.t("skipAdult"), isOn: Binding(get: { source.skipAdult == true }, set: { source.skipAdult = $0 }))
-                if !store.checkedGroups.isEmpty {
-                    NavigationLink(store.t("sourceGroups")) { GroupSelection(source: $source) }
-                        .accessibilityIdentifier("source-groups")
-                }
-                if store.loading { ProgressView() }
-                Button(store.t("check")) {
-                    if source.kind == "stalker" && source.mac.isEmpty { source.mac = randomMac() }
-                    status = nil
-                    Task {
-                        let candidate = source
-                        let result = await store.checkAndSave(candidate, checkOnly: true)
-                        if candidate == source { status = result ?? "OK" }
-                    }
-                }
-                .disabled(store.loading || !store.catalogReady)
-                .accessibilityIdentifier("source-check")
-                Button(store.t("save")) {
-                    Task {
-                        let err = await store.checkAndSave(source)
-                        status = err
-                        if err == nil { onClose() }
-                    }
-                }
-                .disabled(store.loading)
-                .font(.headline).foregroundStyle(.white).listRowBackground(spectrum.clipShape(Capsule()))
-                .accessibilityIdentifier("source-save")
+
                 }
                 .listRowBackground(GlassSurface(radius: 16).padding(.vertical, 3))
                 .listRowSeparator(.hidden)
@@ -803,6 +842,7 @@ struct SourceEditor: View {
             }
             .scrollContentBackground(.hidden)
             .background(CanvasBackground())
+            .safeAreaInset(edge: .bottom) { if !choosing { sourceActions } }
             .onAppear { choosing = source.url.isEmpty && source.name.isEmpty }
             .navigationTitle(store.t(choosing ? "chooseSource" : source.kind)).navigationBarTitleDisplayMode(.large)
             .safeAreaInset(edge: .top) {

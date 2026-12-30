@@ -92,10 +92,10 @@ final class SlyxUITests: XCTestCase {
         let url = app.textFields["source-url"]
         url.tap()
         url.typeText(server.playlistURL)
-        if !app.buttons["source-check"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["source-check"].isHittable)
         app.buttons["source-check"].tap()
         XCTAssertTrue(app.staticTexts["source-verified"].waitForExistence(timeout: 35))
-        if !app.buttons["source-save"].isHittable { app.swipeUp() }
+        XCTAssertTrue(app.buttons["source-save"].isHittable)
         XCTAssertTrue(app.descendants(matching: .any)["source-groups"].exists)
         app.buttons["source-save"].tap()
         XCTAssertTrue(app.buttons["add-source"].waitForExistence(timeout: 12))
@@ -472,11 +472,12 @@ final class SlyxUITests: XCTestCase {
         let app = startDemo()
         app.buttons["tab-live"].tap()
         app.buttons["live-sort"].tap()
-        let sorted = app.buttons["По имени"]
+        let sorted = app.buttons["sort-name"]
         XCTAssertTrue(sorted.waitForExistence(timeout: 6))
         sorted.tap()
         app.buttons["live-category"].tap()
-        app.buttons["Все каналы"].tap()
+        XCTAssertTrue(app.buttons["category-all"].waitForExistence(timeout: 8))
+        app.buttons["category-all"].tap()
         let preview = app.buttons["channel-preview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 10))
         preview.tap()
