@@ -136,6 +136,7 @@ struct WhoView: View {
                                 Text(store.profileLabel(profile)).foregroundStyle(store.palette.text)
                             }
                         }
+                        .contentShape(Rectangle())
                         .accessibilityLabel(store.profileLabel(profile))
                         .accessibilityIdentifier("profile-\(profile.id)")
                     }

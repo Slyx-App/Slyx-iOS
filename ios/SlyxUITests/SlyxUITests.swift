@@ -10,6 +10,20 @@ final class SlyxUITests: XCTestCase {
         if XCUIDevice.shared.orientation != .portrait { XCUIDevice.shared.orientation = .portrait }
     }
 
+    private func enterGuest(_ app: XCUIApplication) {
+        let guest = app.buttons["profile-guest"]
+        XCTAssertTrue(guest.waitForExistence(timeout: 15))
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in guest.isHittable }, object: guest)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
+        for _ in 0..<2 {
+            if !guest.exists { return }
+            guest.tap()
+            let left = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: guest)
+            if XCTWaiter.wait(for: [left], timeout: 8) == .completed { return }
+        }
+        XCTFail("Guest profile remained on screen")
+    }
+
     func testGuestOpensHomeAndSettings() {
         let app = XCUIApplication()
         app.launchArguments = ["-slyx-reset"]
@@ -17,7 +31,7 @@ final class SlyxUITests: XCTestCase {
         let guest = app.buttons["profile-guest"]
         XCTAssertTrue(guest.waitForExistence(timeout: 8))
         attach(app, name: "welcome")
-        guest.tap()
+        enterGuest(app)
         attach(app, name: "home")
         XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 5))
         app.buttons["tab-live"].tap()
@@ -33,7 +47,8 @@ final class SlyxUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-slyx-reset"]
         app.launch()
-        app.buttons["profile-guest"].tap()
+        enterGuest(app)
+        XCTAssertTrue(app.buttons["home-settings"].waitForExistence(timeout: 12))
         app.buttons["home-settings"].tap()
         app.buttons["settings-sources"].tap()
         let add = app.buttons["add-source"]
@@ -65,7 +80,7 @@ final class SlyxUITests: XCTestCase {
         app.launchArguments = ["-slyx-reset"]
         app.launch()
         XCTAssertTrue(app.buttons["profile-guest"].waitForExistence(timeout: 8))
-        app.buttons["profile-guest"].tap()
+        enterGuest(app)
         app.buttons["home-settings"].tap()
         app.buttons["settings-sources"].tap()
         app.buttons["add-source"].tap()
@@ -110,7 +125,7 @@ final class SlyxUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-slyx-reset"]
         app.launch()
-        app.buttons["profile-guest"].tap()
+        enterGuest(app)
         let demo = app.buttons["load-demo"]
         XCTAssertTrue(demo.waitForExistence(timeout: 5))
         demo.tap()
@@ -140,7 +155,7 @@ final class SlyxUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-slyx-reset"]
         app.launch()
-        app.buttons["profile-guest"].tap()
+        enterGuest(app)
         let demo = app.buttons["load-demo"]
         XCTAssertTrue(demo.waitForExistence(timeout: 5))
         demo.tap()
@@ -164,7 +179,7 @@ final class SlyxUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-slyx-reset"]
         app.launch()
-        app.buttons["profile-guest"].tap()
+        enterGuest(app)
         app.buttons["load-demo"].tap()
         XCTAssertTrue(app.buttons["home-banner"].waitForExistence(timeout: 20))
         attach(app, name: "home-content")
@@ -321,7 +336,7 @@ final class SlyxUITests: XCTestCase {
         app.launchArguments = ["-slyx-reset"]
         app.launch()
         app.buttons["look-vizo"].tap()
-        app.buttons["profile-guest"].tap()
+        enterGuest(app)
         app.buttons["load-demo"].tap()
         XCTAssertTrue(app.buttons["home-banner"].waitForExistence(timeout: 20))
         app.buttons["tab-live"].tap()
@@ -360,7 +375,7 @@ final class SlyxUITests: XCTestCase {
         app.buttons["open-settings"].tap()
         XCTAssertTrue(app.buttons["settings-quick"].waitForExistence(timeout: 10))
         app.buttons["settings-close"].tap()
-        app.buttons["profile-guest"].tap()
+        enterGuest(app)
         app.buttons["home-sources"].tap()
         XCTAssertTrue(app.buttons["add-source"].waitForExistence(timeout: 8))
         app.navigationBars.buttons.firstMatch.tap()
@@ -435,7 +450,7 @@ final class SlyxUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-slyx-reset", "-fixture-library"]
         app.launch()
-        app.buttons["profile-guest"].tap()
+        enterGuest(app)
         app.buttons["home-settings"].tap()
         let library = app.buttons["settings-local"]
         if !library.isHittable { app.swipeUp() }
@@ -500,7 +515,8 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(hasColorBars(image), "Missing fixture colors " + ext)
         XCTAssertTrue(started, "VLC video output and clock " + ext)
         XCTAssertTrue(app.buttons["player-play"].isHittable)
-        if app.buttons["player-eq"].exists {
+        XCTAssertTrue(app.buttons["player-eq"].waitForExistence(timeout: 8))
+        do {
             app.buttons["player-eq"].tap()
             XCTAssertTrue(app.switches["eq-toggle"].waitForExistence(timeout: 5))
             enable(app.switches["eq-toggle"])
@@ -536,11 +552,14 @@ final class SlyxUITests: XCTestCase {
 
     private func enable(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 8))
-        if element.value as? String != "1" {
-            element.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5)).tap()
+        for _ in 0..<2 {
+            if element.value as? String == "1" { return }
+            element.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                .withOffset(CGVector(dx: -25, dy: 0)).tap()
+            let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: element)
+            if XCTWaiter.wait(for: [enabled], timeout: 8) == .completed { return }
         }
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: element)
-        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 6), .completed)
+        XCTFail("Switch stayed off: " + element.identifier)
     }
 
     func testPadSidebar() throws {
@@ -554,7 +573,7 @@ final class SlyxUITests: XCTestCase {
         attach(app, name: "tablet-welcome")
         XCUIDevice.shared.orientation = .landscapeLeft
         attach(app, name: "ipad-welcome")
-        app.buttons["profile-guest"].tap()
+        enterGuest(app)
         XCTAssertFalse(app.buttons["tab-home"].exists)
         let live = app.buttons["side-live"]
         XCTAssertTrue(live.waitForExistence(timeout: 10))

@@ -319,7 +319,7 @@ struct GuideView: View {
         .padding(.horizontal, 12)
         .foregroundStyle(store.palette.text)
         .background(CanvasBackground())
-        .task(id: [store.index.identity.uuidString, query, filter, String(archive)]) { await searchGuide() }
+        .task(id: [store.index.identity.uuidString, store.guideRevision.uuidString, query, filter, String(archive)]) { await searchGuide() }
         .task {
             while !Task.isCancelled {
                 now = Date().timeIntervalSince1970
@@ -327,6 +327,18 @@ struct GuideView: View {
             }
         }
         .sheet(item: $schedule) { ch in NavigationStack { StationSchedule(channel: ch) } }
+    }
+
+    @ViewBuilder private func timeMarker(_ start: Double) -> some View {
+        if now >= start && now < start + 21600 {
+            Text(Date(timeIntervalSince1970: now), style: .time)
+                .font(.caption2.bold().monospacedDigit())
+                .foregroundStyle(.black)
+                .frame(width: 76, height: 22)
+                .background(Color.cyan, in: Capsule())
+                .offset(x: 94 + CGFloat((now - start) / 3600) * hour - 38)
+                .allowsHitTesting(false)
+        }
     }
 
     private func guideGrid(_ channels: [ChannelItem], start: Double) -> some View {
@@ -338,6 +350,8 @@ struct GuideView: View {
                                 .font(.caption.monospacedDigit()).frame(width: hour, alignment: .leading)
                         }
                     }.padding(.leading, 94)
+                    .frame(height: 26)
+                    .overlay(alignment: .leading) { timeMarker(start) }
                     ScrollView {
                         LazyVStack(spacing: 4) {
                             ForEach(channels) { ch in
@@ -392,7 +406,11 @@ struct GuideView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.title).font(.caption.bold()).lineLimit(2)
-                        Text(Date(timeIntervalSince1970: item.start), style: .time).font(.caption2)
+                        HStack(spacing: 2) {
+                            Text(Date(timeIntervalSince1970: item.start), style: .time)
+                            Text("–")
+                            Text(Date(timeIntervalSince1970: item.stop), style: .time)
+                        }.font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .padding(5)
                     .frame(width: max(1, width - 2), height: 66, alignment: .leading)

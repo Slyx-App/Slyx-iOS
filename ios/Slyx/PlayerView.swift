@@ -177,6 +177,13 @@ struct PlayerView: View {
         }.font(.caption.monospacedDigit())
     }
 
+    private var programmeTime: String {
+        guard isLive, let station = store.playing, let event = store.currentProgramme(station.id) else { return clock }
+        let start = Date(timeIntervalSince1970: event.start).formatted(date: .omitted, time: .shortened)
+        let end = Date(timeIntervalSince1970: event.stop).formatted(date: .omitted, time: .shortened)
+        return start + " – " + end
+    }
+
     private var controlBar: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !status.isEmpty {
@@ -187,8 +194,8 @@ struct PlayerView: View {
                 if let channel = store.playing { StationIcon(channel: channel) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.caption).foregroundStyle(Color(red: 0.36, green: 0.83, blue: 0.65))
-                    Text(store.playing.flatMap { store.currentProgramme($0.id)?.title } ?? title).font(.title3.bold()).foregroundStyle(.white).lineLimit(1)
-                    Text([clock,track,sleepMinutes > 0 ? "☾ " + String(sleepMinutes) : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption2).foregroundStyle(.white.opacity(0.75))
+                    Text(isLive ? (store.playing.flatMap { store.currentProgramme($0.id)?.title } ?? title) : title).font(.title3.bold()).foregroundStyle(.white).lineLimit(1)
+                    Text([programmeTime,track,sleepMinutes > 0 ? "☾ " + String(sleepMinutes) : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption2).foregroundStyle(.white.opacity(0.75))
                 }
                 Spacer()
                 if isLive {
@@ -266,6 +273,7 @@ struct PlayerView: View {
 
     private func timeLabel(_ seconds: Double) -> String {
         let value = Int(max(0, seconds))
+        if value < 3600 { return String(format: "%02d:%02d", value / 60, value % 60) }
         return String(format: "%d:%02d:%02d", value / 3600, value / 60 % 60, value % 60)
     }
 
