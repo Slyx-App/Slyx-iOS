@@ -186,7 +186,7 @@ final class SlyxUITests: XCTestCase {
 
     private func startDemo() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-look.guest", "classic", "-slyx-reset"]
+        app.launchArguments = ["-slyx-hangwatch", "-look.guest", "classic", "-slyx-reset"]
         app.launch()
         enterGuest(app)
         app.buttons["load-demo"].tap()
@@ -334,16 +334,26 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(app.buttons["guide-prev"].waitForExistence(timeout: 10))
     }
 
-    /// Поворот без превью: канал открыт из списка.
-    func testChannelRotation() {
+    /// Поворот во время просмотра: канал открыт из списка или из превью, со своим порядком и без него.
+    func testChannelRotation() { rotate(sorted: false, preview: false) }
+    func testChannelRotationSorted() { rotate(sorted: true, preview: false) }
+    func testChannelRotationPreview() { rotate(sorted: false, preview: true) }
+
+    private func rotate(sorted: Bool, preview: Bool) {
         let app = startDemo()
         app.buttons["tab-live"].tap()
+        if sorted {
+            app.buttons["live-sort"].tap()
+            XCTAssertTrue(app.buttons["sort-name"].waitForExistence(timeout: 6))
+            app.buttons["sort-name"].tap()
+        }
         let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-' AND identifier CONTAINS '|'")).firstMatch
         XCTAssertTrue(channel.waitForExistence(timeout: 10))
-        channel.tap()
+        if preview { app.buttons["channel-preview"].tap() } else { channel.tap() }
         XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
         let title = app.staticTexts["player-title"]
         let original = title.label
         app.buttons["player-next"].tap()
