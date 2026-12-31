@@ -67,7 +67,7 @@ jobs:
         with:
           name: evidence-ipa
           path: Slyx-unsigned.ipa
-          retention-days: 3
+          retention-days: 60
           if-no-files-found: error
 
       - name: Подготовить тесты для отдельных симуляторов
