@@ -8,6 +8,8 @@ import com.yai.player.core.common.bool
 import com.yai.player.core.common.int
 import com.yai.player.core.common.list
 import com.yai.player.core.common.long
+import com.yai.player.core.common.pad2
+import com.yai.player.core.common.pad4
 import com.yai.player.core.common.str
 import com.yai.player.core.model.AccountInfo
 import com.yai.player.core.model.AuthException
@@ -22,19 +24,19 @@ import com.yai.player.core.model.Programme
 import com.yai.player.core.model.Season
 import com.yai.player.core.model.Series
 import com.yai.player.core.model.SourceClient
-import kotlin.concurrent.Volatile
 import com.yai.player.core.model.SourceException
 import com.yai.player.core.model.StalkerSource
 import com.yai.player.core.model.StreamHeaders
 import com.yai.player.core.model.StreamLink
 import com.yai.player.core.model.StreamRequest
 import com.yai.player.core.model.UnsupportedSourceOperation
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.datetime.Clock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.datetime.Clock
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -264,7 +266,7 @@ class StalkerClient(
         if (saved != null) return saved
         val loaded = paged("vod", listOf("category" to (categoryId ?: "*"), "genre" to "*", "sortby" to "added")) { item ->
             if (item.hasEpisodeNumbers()) seriesOf(item, prefix = VOD_PREFIX)?.let { base ->
-                base.copy(seasons = listOfNotNull(numberedSeason(item, base.id, 1)))
+                base.copy(seasons = numberedSeasons(item, base.id, 1))
             } else movieOf(item)
         }
         if (keep && loaded.isComplete && !seriesType()) club = categoryId to loaded
@@ -323,29 +325,35 @@ class StalkerClient(
         )
     }
 
-    /** Сезон из записи со списком номеров серий: у всех серий общая команда, различает их номер. */
-    private fun numberedSeason(item: JsonElement, seriesId: String, fallbackNumber: Int): Season? {
-        val numbers = (item.at("series") as? JsonArray)?.mapNotNull { it.int() }?.takeIf { it.isNotEmpty() } ?: return null
-        val cmd = item.at("cmd").str() ?: return null
-        val itemId = item.at("id").str() ?: return null
-        val seasonNumber = item.at("season_number").int()
-            ?: item.at("name").str()?.let(::seasonNumber)
-            ?: fallbackNumber
-        return Season(
-            number = seasonNumber,
-            name = item.at("name").str(),
-            id = itemId,
-            episodes = numbers.sorted().map { n ->
-                Episode(
-                    id = itemId + EPISODE_INDEX_SEPARATOR + n,
-                    seriesId = seriesId,
-                    season = seasonNumber,
-                    number = n,
-                    cmd = cmd,
-                    headers = streamHeaders,
-                )
-            },
-        )
+    /**
+     * Сезоны из записи со списком номеров серий: у всех серий общая команда, различает их номер.
+     * Портал может сложить в одну запись весь сериал: тогда номер серии — код «миллион + сезон × 1000 + серия».
+     */
+    private fun numberedSeasons(item: JsonElement, seriesId: String, fallbackNumber: Int): List<Season> {
+        val codes = (item.at("series") as? JsonArray)?.mapNotNull { it.int() }?.distinct()?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        val itemId = item.at("id").str() ?: return emptyList()
+        // Команда такой записи — файл одной серии, портал её для списка серий не принимает. Рабочая ссылка идёт по номеру записи.
+        val cmd = item.at("cmd").str()?.takeUnless { FILE_ADDRESS.containsMatchIn(it) } ?: "/media/$itemId.mpg"
+        val name = item.at("name").str()
+        val merged = codes.all { it > SEASON_CODE && (it - SEASON_CODE) / 1000 in 1..999 && it % 1000 > 0 }
+        val own = item.at("season_number").int() ?: name?.let(::seasonNumber) ?: fallbackNumber
+        return codes.sorted().groupBy { if (merged) (it - SEASON_CODE) / 1000 else own }.map { (season, list) ->
+            Season(
+                number = season,
+                name = name.takeUnless { merged },
+                id = if (merged) "$itemId:$season" else itemId,
+                episodes = list.map { code ->
+                    Episode(
+                        id = itemId + EPISODE_INDEX_SEPARATOR + code,
+                        seriesId = seriesId,
+                        season = season,
+                        number = if (merged) code % 1000 else code,
+                        cmd = cmd,
+                        headers = streamHeaders,
+                    )
+                },
+            )
+        }
     }
 
     /** Сезоны и серии сериала из раздела type=series. */
@@ -354,7 +362,7 @@ class StalkerClient(
         val base = listOf("movie_id" to series.id, "category" to "*", "genre" to "*")
         val seasonItems = seasonRecords(series, base)
         val seasons = coroutineScope {
-            seasonItems.mapIndexed { index, item -> async { seasonOf(item, index, series.id, base) } }.awaitAll().filterNotNull()
+            seasonItems.mapIndexed { index, item -> async { seasonsOf(item, index, series.id, base) } }.awaitAll().flatten()
         }
         return series.copy(seasons = seasons.sortedBy { it.number })
     }
@@ -378,10 +386,10 @@ class StalkerClient(
             .ifEmpty { throw SourceException("Stalker: portal did not return the seasons") }
     }
 
-    private suspend fun seasonOf(item: JsonElement, index: Int, seriesId: String, base: List<Pair<String, String>>): Season? {
-        numberedSeason(item, seriesId, index + 1)?.let { return it }
+    private suspend fun seasonsOf(item: JsonElement, index: Int, seriesId: String, base: List<Pair<String, String>>): List<Season> {
+        numberedSeasons(item, seriesId, index + 1).takeIf { it.isNotEmpty() }?.let { return it }
         // сезон без списка номеров: серии запрашиваются отдельно, у каждой своя команда
-        val seasonId = item.at("id").str() ?: return null
+        val seasonId = item.at("id").str() ?: return emptyList()
         val number = item.at("season_number").int() ?: item.at("name").str()?.let(::seasonNumber) ?: (index + 1)
         val records = paged("series", base + listOf("season_id" to seasonId, "episode_id" to "0")) { it }.complete()
         val episodes = records.mapIndexedNotNull { i, e ->
@@ -398,7 +406,7 @@ class StalkerClient(
                 headers = streamHeaders,
             )
         }
-        return Season(number, item.at("name").str(), seasonId, episodes.sortedBy { it.number })
+        return listOf(Season(number, item.at("name").str(), seasonId, episodes.sortedBy { it.number }))
     }
 
     private fun <T> ListReport<T>.complete(): List<T> = if (isComplete) items else throw SourceException("Stalker: incomplete list")
@@ -509,32 +517,42 @@ class StalkerClient(
         periodUnit: SimpleDataTablePeriodUnit = SimpleDataTablePeriodUnit.HOURS,
     ): List<Programme> {
         val local = zone.localDateTime(fromMillis)
-        val dateStr = "${local.year.toString().padStart(4, '0')}-${local.month.toString().padStart(2, '0')}-${local.day.toString().padStart(2, '0')}"
+        val dateStr = "${pad4(local.year)}-${pad2(local.month)}-${pad2(local.day)}"
+        // День канала портал отдаёт с полуночи: «сутки назад» — это весь тот день, а не остаток после этого часа.
+        val dayStart = zone.epochMillis(local.year, local.month, local.day, 0, 0, 0)
         val periodVal = if (periodUnit == SimpleDataTablePeriodUnit.SECONDS) (periodHours * 3600).toString() else periodHours.toString()
-        val params = listOf(
-            "ch_id" to channel.id,
-            "date" to dateStr,
-            "period" to periodVal,
-        )
-        val js = try {
-            session.call("itv", "get_simple_data_table", params)
-        } catch (e: SourceException) {
-            try {
-                session.call("epg", "get_simple_data_table", params)
-            } catch (e2: SourceException) {
-                null
+        suspend fun page(number: Int): JsonElement? {
+            val params = listOf("ch_id" to channel.id, "date" to dateStr, "period" to periodVal, "p" to number.toString())
+            return try {
+                session.call("itv", "get_simple_data_table", params)
+            } catch (e: SourceException) {
+                try {
+                    session.call("epg", "get_simple_data_table", params)
+                } catch (e2: SourceException) {
+                    null
+                }
             }
-        } ?: return emptyList()
-
-        val items = when (val data = js.at("data")) {
-            null -> js.list()
+        }
+        val first = page(1) ?: return emptyList()
+        fun JsonElement.rows() = when (val data = at("data")) {
+            null -> list()
             else -> data.list()
+        }
+        val items = ArrayList(first.rows())
+        // Настоящий портал отдаёт день страницами по десять передач.
+        val total = first.at("total_items").int() ?: 0
+        var number = 2
+        while (items.size < total && number <= MAX_DAY_PAGES) {
+            val more = page(number++)?.rows().orEmpty()
+            if (more.isEmpty()) break
+            items += more
         }
 
         return items.mapNotNull { programmeOf(it, channel.id) }
             .filter { p ->
-                (p.stopMillis > fromMillis) && (toMillis == null || p.startMillis < toMillis)
+                (p.stopMillis > minOf(fromMillis, dayStart)) && (toMillis == null || p.startMillis < toMillis)
             }
+            .distinctBy { it.startMillis }
             .sortedBy { it.startMillis }
     }
 
@@ -620,8 +638,12 @@ class StalkerClient(
 
     private companion object {
         const val MAX_SEASONS = 200
+        const val MAX_DAY_PAGES = 30
         const val VOD_PREFIX = "vod:"
         const val EPISODE_INDEX_SEPARATOR = "|"
+        const val SEASON_CODE = 1_000_000
+        /** Прямой адрес файла: «http://…» или «ffmpeg http://…». */
+        val FILE_ADDRESS = Regex("(?i)(?:^|\\s)[a-z][a-z0-9+.-]*://")
     }
 }
 

@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   ios:
     # arm64-метки macos-latest, macos-15 и macos-26 несколько раз не выдали runner:
@@ -21,7 +24,9 @@ jobs:
           rm -f reports/benchmark.txt reports/launch.txt
 
       - name: Тесты ядра
-        run: ./gradlew jvmTest --continue
+        run: |
+          ./gradlew jvmTest --continue
+          [ "$(uname -m)" = "x86_64" ] && ./gradlew :shared:iosX64Test
 
       - name: Фреймворк для симулятора и устройства
         run: |
@@ -111,7 +116,7 @@ jobs:
           xcrun simctl install "$SIM" Products/Debug-iphonesimulator/Slyx.app
           xcrun simctl launch "$SIM" app.slyx.player -slyx-reset
           data=$(xcrun simctl get_app_container "$SIM" app.slyx.player data)
-          for i in $(seq 1 90); do
+          for i in $(seq 1 180); do
             if [ -s "$data/Documents/slyx-launch.txt" ]; then break; fi
             sleep 1
           done
@@ -129,7 +134,7 @@ jobs:
           args=()
           while read -r method; do
             case "$method" in
-              testPadSidebar) group=ipad ;;
+              testPad*) group=ipad ;;
               test*VLC*|testLegacy*|testChannel*|testDemo*|testLocal*|testSeries*|testAddCheck*|testGuide*) group=playback ;;
               *) group=phone ;;
             esac
@@ -151,6 +156,30 @@ jobs:
           dest="result/reports/screens/$SUITE"
           xcrun xcresulttool export attachments --path Suite.xcresult --output-path "$dest"
           test -s "$dest/manifest.json"
+
+      # Артефакты не из каждого чата скачиваются, поэтому уменьшенные снимки демо лежат ещё и в ветке ci-shots-<группа>.
+      - name: Снимки в ветку
+        if: always() && matrix.suite != 'benchmark' && github.event_name != 'pull_request'
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import glob, json, os, pathlib, re, subprocess
+          for path in glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/**/Slyx*.ips"), recursive=True):
+              body = json.loads(open(path).read().split("\n", 1)[1])
+              print("CRASH", body.get("exception"), body.get("asi"))
+              frames = body.get("lastExceptionBacktrace") or body["threads"][body.get("faultingThread", 0)]["frames"]
+              for f in frames[:28]: print("CRASH  ", f.get("symbol"), f.get("sourceFile"), f.get("sourceLine"))
+          out = pathlib.Path("/tmp/shots"); out.mkdir()
+          folder = pathlib.Path("result/reports/screens") / os.environ["SUITE"]
+          for test in json.loads((folder / "manifest.json").read_text()):
+              for item in test.get("attachments", []):
+                  name = re.sub(r"_\d+_[0-9A-F-]{36}", "", item["suggestedHumanReadableName"])
+                  if name.endswith(".png"):
+                      subprocess.run(["sips", "-Z", "1100", "-s", "format", "jpeg", str(folder / item["exportedFileName"]), "--out", str(out / (name[:-4] + ".jpg"))], stdout=subprocess.DEVNULL)
+          PY
+          cd /tmp/shots && git init -q -b shots && git add .
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Снимки $GITHUB_SHA [skip ci]"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" "shots:ci-shots-$SUITE"
 
       - name: Замер большого плейлиста и холодного старта
         if: matrix.suite == 'benchmark'

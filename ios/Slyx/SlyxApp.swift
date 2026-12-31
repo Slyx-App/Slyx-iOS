@@ -1,6 +1,7 @@
 // Copyright (C) 2026 YAi. All rights reserved.
 import Darwin
 import SwiftUI
+import UserNotifications
 
 enum LaunchMeter {
     static let started = Date()
@@ -34,6 +35,7 @@ struct SlyxApp: App {
         #if DEBUG
         if CommandLine.arguments.contains("-slyx-reset") { Self.resetStorage() }
         #endif
+        UNUserNotificationCenter.current().delegate = ReminderCenter.shared
         _store = StateObject(wrappedValue: AppStore())
     }
 
@@ -41,6 +43,12 @@ struct SlyxApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(store)
+                .onReceive(ReminderCenter.shared.$target) { target in
+                    guard let target else { return }
+                    ReminderCenter.shared.target = nil
+                    store.showSettings = false
+                    store.openReminder(target)
+                }
                 .task {
                     #if DEBUG
                     LaunchMeter.markReady()

@@ -26,7 +26,7 @@ struct QuickSections: View {
 
     private func entry<Destination: View>(_ key: String, _ symbol: String, @ViewBuilder destination: () -> Destination) -> some View {
         NavigationLink(destination: destination()) {
-            Label(store.t(key), systemImage: symbol).font(.caption.bold()).padding(12).glass(22)
+            Label(store.t(key), systemImage: symbol).font(Onest.captionB).padding(12).glass(22)
         }.buttonStyle(.plain).accessibilityIdentifier("quick-" + key)
     }
 }
@@ -35,7 +35,7 @@ struct ChannelCollection: View {
     @EnvironmentObject var store: AppStore
     let mode: String
 
-    @State private var groups = [String: [ChannelItem]]()
+    @State private var groups = [ChannelLists.Part]()
     @State private var loading = true
     @State private var minute = 0
 
@@ -45,24 +45,22 @@ struct ChannelCollection: View {
         let guide = store.guideIndex
         let selection = mode
         let now = Date().timeIntervalSince1970
-        let result = await Task.detached(priority: .userInitiated) { () -> [String: [ChannelItem]] in
+        let result = await Task.detached(priority: .userInitiated) { () -> [ChannelLists.Part] in
             if selection == "recent" {
                 let items = recent.compactMap { index.byID[$0] }
-                return items.isEmpty ? [:] : ["": items]
+                return items.isEmpty ? [] : [ChannelLists.Part(id: 0, name: "", items: items)]
             }
+            if selection == "favorites" { return ChannelLists.parts(index.favorites, category: ChannelLists.favorites, order: "default") }
             var sections = [String: [ChannelItem]]()
             let sports = ["sport","спорт","football","футбол","hockey","хоккей","tennis"]
             for item in index.channels {
-                if selection == "favorites" {
-                    guard item.favorite else { continue }
-                } else {
-                    let event = guide[item.id]?.first { $0.start <= now && now < $0.stop }
-                    let fields = [item.group, item.name, event?.title ?? ""].joined(separator: " ")
-                    guard sports.contains(where: { fields.matchesQuery($0) }) else { continue }
-                }
+                let event = guide[item.id]?.first { $0.start <= now && now < $0.stop }
+                let fields = [item.group, item.name, event?.title ?? ""].joined(separator: " ")
+                guard sports.contains(where: { fields.matchesQuery($0) }) else { continue }
                 sections[item.group,default: []].append(item)
             }
-            return sections
+            let names = index.names.filter { sections[$0] != nil }
+            return names.enumerated().map { ChannelLists.Part(id: $0, name: $1, items: sections[$1] ?? []) }
         }.value
         if !Task.isCancelled { groups = result; loading = false }
     }
@@ -71,12 +69,14 @@ struct ChannelCollection: View {
         ScrollView {
             LazyVStack(alignment: .leading) {
                 if loading { ProgressView() }
-                else if groups.isEmpty { Text(store.t("empty")).padding() }
-                ForEach(groups.keys.sorted(), id: \.self) { name in
-                    if !name.isEmpty { Text(store.groupName(name)).font(.headline) }
+                else if groups.isEmpty { Text(store.t(mode == "favorites" ? "favorites_hint" : "empty")).foregroundStyle(store.palette.secondary).padding() }
+                // Очередь — всё, что на экране: плеер идёт дальше своей категории.
+                let everything = groups.flatMap(\.items)
+                ForEach(groups) { part in
+                    if !part.name.isEmpty { Text(store.groupName(part.name)).font(Onest.title3).accessibilityAddTraits(.isHeader).accessibilityIdentifier("favorite-heading") }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))]) {
-                        ForEach(groups[name] ?? []) { ch in
-                            Button { store.openChannel(ch) } label: {
+                        ForEach(part.items) { ch in
+                            Button { store.openChannel(ch, from: everything) } label: {
                                 VStack(alignment: .leading) {
                                     StationIcon(channel: ch)
                                     Text(ch.name).bold().lineLimit(2)
@@ -132,17 +132,17 @@ struct MultiScreen: View {
                     Label(ch.name, systemImage: active ? "checkmark.circle.fill" : "plus.circle")
                 }.disabled(!active && selected.count >= 4)
             }.scrollContentBackground(.hidden)
-        }.navigationTitle(store.t("multi")).background(CanvasBackground())
+        }.scrollContentBackground(.hidden).navigationTitle(store.t("multi")).background(CanvasBackground())
         .task(id: [store.index.identity.uuidString] + store.lockedGroups) {
             let index = store.index
-            let blocked = Set(store.lockedGroups)
+            let blocked = Set(store.lockedGroups), closed = store.hasPin
             selected.removeAll { item in
                 guard let updated = index.byID[item.id] else { return true }
-                return updated.locked || blocked.contains(updated.group) || updated.url != item.url
+                return store.needsPin(updated) || updated.url != item.url
             }
             if !selected.contains(where: { $0.id == audible }) { audible = selected.first?.id }
             let filtered = await Task.detached {
-                index.channels.filter { !$0.locked && !blocked.contains($0.group) && $0.url.lowercased().contains(".m3u8") }
+                index.channels.filter { !(closed && ($0.locked || blocked.contains($0.group))) && $0.url.lowercased().contains(".m3u8") }
             }.value
             if !Task.isCancelled { sources = filtered }
         }
@@ -154,15 +154,15 @@ private struct VideoTile: View {
     let audible: Bool
     @State private var player = AVPlayer()
     var body: some View {
-        PlayerLayerSurface(player: player, fill: false) { _ in }
+        PlayerLayerSurface(player: player, gravity: .resizeAspect) { _ in }
             .aspectRatio(16/9, contentMode: .fit)
             .overlay(alignment: .bottomLeading) {
                 Label(item.name, systemImage: audible ? "speaker.wave.2" : "speaker.slash")
-                    .font(.caption).foregroundStyle(.white).padding(5).background(.black.opacity(0.6))
+                    .font(Onest.caption).foregroundStyle(.white).padding(5).background(.black.opacity(0.6))
             }
             .onAppear {
                 if let url = URL(string: item.url) {
-                    player.replaceCurrentItem(with: AVPlayerItem(url: url))
+                    player.replaceCurrentItem(with: AVPlayerItem(asset: AppStore.asset(url, headers: item.headers ?? [:])))
                     player.isMuted = !audible
                     player.play()
                 }

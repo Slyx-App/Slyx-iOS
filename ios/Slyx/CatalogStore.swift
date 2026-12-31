@@ -2,257 +2,296 @@
 import Foundation
 import SQLite3
 
-/// Локальный каталог. Запись идёт пачками в фоне, чтобы большой плейлист не держал главный поток.
+/// Локальная база. Каждый источник лежит отдельно: обновление одного не переписывает остальные.
+/// Запись идёт пачками в своей очереди, поэтому большой плейлист и программа не держат экран.
 final class CatalogStore: @unchecked Sendable {
     private var db: OpaquePointer?
-    private let queue = DispatchQueue(label: "app.slyx.catalog")
+    private let queue = DispatchQueue(label: "app.slyx.catalog", qos: .userInitiated)
+    private let path: String
 
     init() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let path = dir.appendingPathComponent("slyx-catalog.sqlite").path
+        path = dir.appendingPathComponent("slyx-catalog.sqlite").path
         sqlite3_open(path, &db)
         exec("PRAGMA journal_mode=WAL;")
+        exec("PRAGMA synchronous=NORMAL;")
+        if version() < 2 {
+            // Прежний формат был только в пробных сборках: каталог загрузится заново.
+            for table in ["channels", "movies", "programmes"] { exec("DROP TABLE IF EXISTS \(table);") }
+            exec("PRAGMA user_version=2;")
+        }
         exec("""
         CREATE TABLE IF NOT EXISTS channels (
-            profile TEXT, id TEXT, name TEXT, grp TEXT, url TEXT, logo TEXT, tvg TEXT,
-            catchup INTEGER, favorite INTEGER, hidden INTEGER, locked INTEGER,
-            PRIMARY KEY (profile, id)
+            source TEXT, id TEXT, name TEXT, grp TEXT, url TEXT, logo TEXT, tvg TEXT, catchup INTEGER,
+            hidden INTEGER, locked INTEGER, archiveKind TEXT, archiveTemplate TEXT, archiveDays INTEGER,
+            headers TEXT, shift INTEGER, number INTEGER, PRIMARY KEY (source, id)
         );
         """)
-        var columns: OpaquePointer?
-        if sqlite3_prepare_v2(db, "SELECT archiveKind FROM channels LIMIT 0;", -1, &columns, nil) != SQLITE_OK {
-            exec("ALTER TABLE channels ADD COLUMN archiveKind TEXT;")
-            exec("ALTER TABLE channels ADD COLUMN archiveTemplate TEXT;")
-            exec("ALTER TABLE channels ADD COLUMN archiveDays INTEGER;")
-        }
-        sqlite3_finalize(columns)
         exec("""
         CREATE TABLE IF NOT EXISTS movies (
-            profile TEXT, id TEXT, name TEXT, grp TEXT, url TEXT, poster TEXT, plot TEXT,
-            series INTEGER, watched INTEGER, position REAL,
-            PRIMARY KEY (profile, id)
+            source TEXT, id TEXT, name TEXT, grp TEXT, url TEXT, poster TEXT, plot TEXT, series INTEGER,
+            headers TEXT, PRIMARY KEY (source, id)
         );
         """)
         exec("""
         CREATE TABLE IF NOT EXISTS programmes (
-            id TEXT PRIMARY KEY, channel TEXT, title TEXT, start REAL, stop REAL, detail TEXT
-        );
+            source TEXT, channel TEXT, start INTEGER, stop INTEGER, title TEXT, detail TEXT, event TEXT,
+            PRIMARY KEY (source, channel, start)
+        ) WITHOUT ROWID;
         """)
+        exec("CREATE TABLE IF NOT EXISTS favorites (profile TEXT, id TEXT, PRIMARY KEY (profile, id)) WITHOUT ROWID;")
+        exec("CREATE TABLE IF NOT EXISTS watched (profile TEXT, id TEXT, PRIMARY KEY (profile, id)) WITHOUT ROWID;")
     }
 
     deinit { sqlite3_close(db) }
 
-    func clearGuide(ids: [String]) {
-        queue.async { [self] in
-            exec("BEGIN IMMEDIATE;")
-            for id in ids { run("DELETE FROM programmes WHERE id = ?;", [id]) }
-            exec("COMMIT;")
-        }
-    }
+    // MARK: Каталог
 
-    func updateFlags(profile: String, channel: ChannelItem) {
-        queue.async { [self] in
-            run("UPDATE channels SET favorite = ?, hidden = ?, locked = ? WHERE profile = ? AND id = ?;",
-                [channel.favorite ? "1" : "0", channel.hidden ? "1" : "0", channel.locked ? "1" : "0", profile, channel.id])
-        }
-    }
-
-    func watched(profile: String, id: String) {
-        queue.async { [self] in run("UPDATE movies SET watched = 1 WHERE profile = ? AND id = ?;", [profile, id]) }
-    }
-
-    func delete(profile: String, prefix: String) {
-        queue.async { [self] in
-            exec("BEGIN IMMEDIATE;")
-            run("DELETE FROM channels WHERE profile = ? AND instr(id, ?) = 1;", [profile, prefix])
-            run("DELETE FROM movies WHERE profile = ? AND instr(id, ?) = 1;", [profile, prefix])
-            run("DELETE FROM programmes WHERE instr(channel, ?) = 1;", [prefix])
-            exec("COMMIT;")
-        }
-    }
-
-    func replace(profile: String, channels: [ChannelItem], movies: [MovieItem]) {
+    func channels(source: String, profile: String) -> [ChannelItem] {
         queue.sync {
-            exec("BEGIN IMMEDIATE;")
-            run("DELETE FROM channels WHERE profile = ?;", [profile])
-            run("DELETE FROM movies WHERE profile = ?;", [profile])
-            insertChannels(profile, channels)
-            insertMovies(profile, movies)
-            exec("COMMIT;")
-        }
-    }
-
-    func replaceProgrammes(_ items: [ProgrammeItem], keepDays: Int) {
-        queue.sync {
-            let cutoff = Date().timeIntervalSince1970 - Double(max(keepDays, 1)) * 86400
-            exec("BEGIN IMMEDIATE;")
-            exec("DELETE FROM programmes;")
-            insertProgrammes(items.filter { $0.stop >= cutoff })
-            exec("COMMIT;")
-        }
-    }
-
-    func channels(profile: String) -> [ChannelItem] {
-        queue.sync { readChannels(profile) }
-    }
-
-    func movies(profile: String) -> [MovieItem] {
-        queue.sync { readMovies(profile) }
-    }
-
-    func programmes() -> [ProgrammeItem] {
-        queue.sync { readProgrammes() }
-    }
-
-    func profilesWithCatalog() -> [String] {
-        queue.sync {
-            var ids: [String] = []
-            var stmt: OpaquePointer?
-            sqlite3_prepare_v2(db, "SELECT DISTINCT profile FROM channels UNION SELECT DISTINCT profile FROM movies;", -1, &stmt, nil)
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                if let c = sqlite3_column_text(stmt, 0) { ids.append(String(cString: c)) }
+            let favorites = ids("SELECT id FROM favorites WHERE profile = ?;", [profile])
+            var out: [ChannelItem] = []
+            query("""
+            SELECT id, name, grp, url, logo, tvg, catchup, hidden, locked, archiveKind, archiveTemplate, archiveDays, headers, shift, number
+            FROM channels WHERE source = ? ORDER BY rowid;
+            """, [source]) { row in
+                let id = text(row, 0)
+                out.append(ChannelItem(id: id, name: text(row, 1), group: text(row, 2), url: text(row, 3), logo: text(row, 4),
+                    tvgId: text(row, 5), catchup: flag(row, 6), favorite: favorites.contains(id), hidden: flag(row, 7), locked: flag(row, 8),
+                    archiveKind: text(row, 9), archiveTemplate: text(row, 10), archiveDays: int(row, 11),
+                    headers: Self.headers(text(row, 12)), epgShift: int(row, 13), number: int(row, 14)))
             }
-            sqlite3_finalize(stmt)
-            return ids
+            return out
         }
     }
 
-    private func insertChannels(_ profile: String, _ items: [ChannelItem]) {
-        var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO channels VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?);", -1, &stmt, nil)
-        for (index, item) in items.enumerated() {
-            bind(stmt, 1, profile)
-            bind(stmt, 2, item.id)
-            bind(stmt, 3, item.name)
-            bind(stmt, 4, item.group)
-            bind(stmt, 5, item.url)
-            bind(stmt, 6, item.logo)
-            bind(stmt, 7, item.tvgId)
-            sqlite3_bind_int(stmt, 8, item.catchup ? 1 : 0)
-            sqlite3_bind_int(stmt, 9, item.favorite ? 1 : 0)
-            sqlite3_bind_int(stmt, 10, item.hidden ? 1 : 0)
-            sqlite3_bind_int(stmt, 11, item.locked ? 1 : 0)
-            bind(stmt, 12, item.archiveKind ?? "")
-            bind(stmt, 13, item.archiveTemplate ?? "")
-            sqlite3_bind_int(stmt, 14, Int32(clamping: item.archiveDays ?? 0))
-            sqlite3_step(stmt)
-            sqlite3_reset(stmt)
-            if index % 500 == 499 { /* пачка уже внутри одной транзакции */ }
+    func movies(source: String, profile: String) -> [MovieItem] {
+        queue.sync {
+            let watched = ids("SELECT id FROM watched WHERE profile = ?;", [profile])
+            var out: [MovieItem] = []
+            query("SELECT id, name, grp, url, poster, plot, series, headers FROM movies WHERE source = ? ORDER BY rowid;", [source]) { row in
+                let id = text(row, 0)
+                out.append(MovieItem(id: id, name: text(row, 1), group: text(row, 2), url: text(row, 3), poster: text(row, 4),
+                    plot: text(row, 5), series: flag(row, 6), watched: watched.contains(id), position: 0, headers: Self.headers(text(row, 7))))
+            }
+            return out
         }
-        sqlite3_finalize(stmt)
     }
 
-    private func insertMovies(_ profile: String, _ items: [MovieItem]) {
+    /// Пустая часть (nil) остаётся прежней: сбой в фильмах не должен стирать фильмы.
+    func save(source: String, channels: [ChannelItem]?, films: [MovieItem]?, shows: [MovieItem]?) {
+        queue.sync {
+            exec("BEGIN IMMEDIATE;")
+            if let channels {
+                var hidden = Set<String>(), locked = Set<String>()
+                query("SELECT id, hidden, locked FROM channels WHERE source = ? AND (hidden = 1 OR locked = 1);", [source]) { row in
+                    if flag(row, 1) { hidden.insert(text(row, 0)) }
+                    if flag(row, 2) { locked.insert(text(row, 0)) }
+                }
+                run("DELETE FROM channels WHERE source = ?;", [source])
+                insert("INSERT OR IGNORE INTO channels VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);", channels) { stmt, item in
+                    bind(stmt, 1, source); bind(stmt, 2, item.id); bind(stmt, 3, item.name); bind(stmt, 4, item.group)
+                    bind(stmt, 5, item.url); bind(stmt, 6, item.logo); bind(stmt, 7, item.tvgId); bind(stmt, 8, item.catchup)
+                    bind(stmt, 9, hidden.contains(item.id)); bind(stmt, 10, item.locked || locked.contains(item.id))
+                    bind(stmt, 11, item.archiveKind ?? ""); bind(stmt, 12, item.archiveTemplate ?? "")
+                    sqlite3_bind_int(stmt, 13, Int32(clamping: item.archiveDays ?? 0)); bind(stmt, 14, Self.encode(item.headers))
+                    sqlite3_bind_int(stmt, 15, Int32(clamping: item.epgShift ?? 0)); sqlite3_bind_int(stmt, 16, Int32(clamping: item.number ?? 0))
+                }
+            }
+            for (items, series) in [(films, "0"), (shows, "1")] {
+                guard let items else { continue }
+                run("DELETE FROM movies WHERE source = ? AND series = CAST(? AS INTEGER);", [source, series])
+                insert("INSERT OR IGNORE INTO movies VALUES (?,?,?,?,?,?,?,?,?);", items) { stmt, item in
+                    bind(stmt, 1, source); bind(stmt, 2, item.id); bind(stmt, 3, item.name); bind(stmt, 4, item.group)
+                    bind(stmt, 5, item.url); bind(stmt, 6, item.poster); bind(stmt, 7, item.plot); bind(stmt, 8, item.series)
+                    bind(stmt, 9, Self.encode(item.headers))
+                }
+            }
+            exec("COMMIT;")
+        }
+    }
+
+    func protect(source: String, channel: ChannelItem) {
+        queue.async { [self] in
+            run("UPDATE channels SET hidden = CAST(? AS INTEGER), locked = CAST(? AS INTEGER) WHERE source = ? AND id = ?;",
+                [channel.hidden ? "1" : "0", channel.locked ? "1" : "0", source, channel.id])
+        }
+    }
+
+    func delete(source: String) {
+        queue.async { [self] in
+            run("DELETE FROM channels WHERE source = ?;", [source])
+            run("DELETE FROM movies WHERE source = ?;", [source])
+            run("DELETE FROM programmes WHERE source = ?;", [source])
+            for table in ["favorites", "watched"] { run("DELETE FROM \(table) WHERE instr(id, ?) = 1;", [source + "|"]) }
+            trim()
+        }
+    }
+
+    // MARK: Личное
+
+    func favorite(profile: String, id: String, _ on: Bool) { mark("favorites", profile, id, on) }
+    func watched(profile: String, id: String) { mark("watched", profile, id, true) }
+
+    private func mark(_ table: String, _ profile: String, _ id: String, _ on: Bool) {
+        queue.async { [self] in
+            run(on ? "INSERT OR IGNORE INTO \(table) VALUES (?, ?);" : "DELETE FROM \(table) WHERE profile = ? AND id = ?;", [profile, id])
+        }
+    }
+
+    /// Избранное и просмотренное источника переходят к другому профилю.
+    func handOver(prefix: String, from: String, to: String) {
+        queue.async { [self] in
+            for table in ["favorites", "watched"] {
+                run("UPDATE OR REPLACE \(table) SET profile = ? WHERE profile = ? AND instr(id, ?) = 1;", [to, from, prefix])
+            }
+        }
+    }
+
+    func forget(profile: String) {
+        queue.async { [self] in
+            for table in ["favorites", "watched"] { run("DELETE FROM \(table) WHERE profile = ?;", [profile]) }
+        }
+    }
+
+    // MARK: Телепрограмма
+
+    /// Передачи, которые пересекают хотя бы один из промежутков. Описание коротко: полное читается вместе с каналом.
+    func guide(source: String, windows: [ClosedRange<Double>]) -> [String: [ProgrammeItem]] {
+        var out: [String: [ProgrammeItem]] = [:]
+        for window in windows {
+            queue.sync {
+                query("SELECT channel, start, stop, title, substr(detail, 1, 240), event FROM programmes WHERE source = ? AND stop > CAST(? AS INTEGER) AND start < CAST(? AS INTEGER);",
+                      [source, String(Int(window.lowerBound)), String(Int(window.upperBound))]) { row in
+                    let item = programme(row)
+                    if out[item.channelId]?.contains(where: { $0.start == item.start }) != true { out[item.channelId, default: []].append(item) }
+                }
+            }
+        }
+        if windows.count > 1 { for key in out.keys { out[key]?.sort { $0.start < $1.start } } }
+        return out
+    }
+
+    func guide(source: String, channel: String) -> [ProgrammeItem] {
+        queue.sync {
+            var out: [ProgrammeItem] = []
+            query("SELECT channel, start, stop, title, detail, event FROM programmes WHERE source = ? AND channel = ? ORDER BY start;", [source, channel]) {
+                out.append(programme($0))
+            }
+            return out
+        }
+    }
+
+    /// Новая программа заменяет будущее; прошлое остаётся для архива.
+    func clearUpcoming(source: String) {
+        queue.sync { run("DELETE FROM programmes WHERE source = ? AND stop > CAST(? AS INTEGER);", [source, String(Int(Date().timeIntervalSince1970))]) }
+    }
+
+    func add(source: String, programmes: [ProgrammeItem]) {
+        queue.sync {
+            exec("BEGIN IMMEDIATE;")
+            insert("INSERT OR REPLACE INTO programmes VALUES (?,?,?,?,?,?,?);", programmes) { stmt, item in
+                bind(stmt, 1, source); bind(stmt, 2, item.channelId)
+                sqlite3_bind_int64(stmt, 3, Int64(item.start)); sqlite3_bind_int64(stmt, 4, Int64(item.stop))
+                bind(stmt, 5, item.title); bind(stmt, 6, item.detail); bind(stmt, 7, item.id)
+            }
+            exec("COMMIT;")
+        }
+    }
+
+    /// Старое удаляется, журнал базы обрезается: место на диске возвращается сразу. Базу не пересобираем — это её заперло бы.
+    func finishGuide(source: String, before: Double) {
+        queue.sync {
+            run("DELETE FROM programmes WHERE source = ? AND stop < CAST(? AS INTEGER);", [source, String(Int(before))])
+            trim()
+        }
+    }
+
+    func clearGuide(source: String) {
+        queue.sync { run("DELETE FROM programmes WHERE source = ?;", [source]); trim() }
+    }
+
+    func guideCount(source: String) -> Int {
+        queue.sync {
+            var count = 0
+            query("SELECT COUNT(*) FROM programmes WHERE source = ?;", [source]) { count = int($0, 0) }
+            return count
+        }
+    }
+
+    /// Место на диске: база вместе с журналом.
+    func size() -> Int64 {
+        ["", "-wal"].reduce(0) { sum, suffix in
+            let size = (try? FileManager.default.attributesOfItem(atPath: path + suffix))?[.size] as? NSNumber
+            return sum + (size?.int64Value ?? 0)
+        }
+    }
+
+    private func trim() { exec("PRAGMA wal_checkpoint(TRUNCATE);") }
+
+    private func programme(_ row: OpaquePointer?) -> ProgrammeItem {
+        let channel = text(row, 0), start = sqlite3_column_int64(row, 1)
+        // Последняя часть ключа — номер передачи у портала, он нужен архиву.
+        return ProgrammeItem(id: channel + "|" + String(start) + "|" + text(row, 5), channelId: channel, title: text(row, 3),
+                             start: Double(start), stop: Double(sqlite3_column_int64(row, 2)), detail: text(row, 4))
+    }
+
+    // MARK: SQLite
+
+    private static func headers(_ text: String) -> [String: String]? {
+        text.isEmpty ? nil : try? JSONDecoder().decode([String: String].self, from: Data(text.utf8))
+    }
+
+    private static func encode(_ headers: [String: String]?) -> String {
+        guard let headers, !headers.isEmpty, let data = try? JSONEncoder().encode(headers) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private func version() -> Int {
+        var value = 0
+        query("PRAGMA user_version;", []) { value = int($0, 0) }
+        return value
+    }
+
+    private func ids(_ sql: String, _ values: [String]) -> Set<String> {
+        var out = Set<String>()
+        query(sql, values) { out.insert(text($0, 0)) }
+        return out
+    }
+
+    private func exec(_ sql: String) { sqlite3_exec(db, sql, nil, nil, nil) }
+
+    private func query(_ sql: String, _ values: [String], _ each: (OpaquePointer?) -> Void) {
         var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO movies VALUES (?,?,?,?,?,?,?,?,?,?);", -1, &stmt, nil)
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
+        defer { sqlite3_finalize(stmt) }
+        for (i, value) in values.enumerated() { bind(stmt, Int32(i + 1), value) }
+        while sqlite3_step(stmt) == SQLITE_ROW { each(stmt) }
+    }
+
+    private func run(_ sql: String, _ values: [String]) { query(sql, values) { _ in } }
+
+    private func insert<T>(_ sql: String, _ items: [T], _ fill: (OpaquePointer?, T) -> Void) {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
+        defer { sqlite3_finalize(stmt) }
         for item in items {
-            bind(stmt, 1, profile)
-            bind(stmt, 2, item.id)
-            bind(stmt, 3, item.name)
-            bind(stmt, 4, item.group)
-            bind(stmt, 5, item.url)
-            bind(stmt, 6, item.poster)
-            bind(stmt, 7, item.plot)
-            sqlite3_bind_int(stmt, 8, item.series ? 1 : 0)
-            sqlite3_bind_int(stmt, 9, item.watched ? 1 : 0)
-            sqlite3_bind_double(stmt, 10, item.position)
+            fill(stmt, item)
             sqlite3_step(stmt)
             sqlite3_reset(stmt)
         }
-        sqlite3_finalize(stmt)
-    }
-
-    private func insertProgrammes(_ items: [ProgrammeItem]) {
-        var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, "INSERT OR REPLACE INTO programmes VALUES (?,?,?,?,?,?);", -1, &stmt, nil)
-        for item in items {
-            bind(stmt, 1, item.id)
-            bind(stmt, 2, item.channelId)
-            bind(stmt, 3, item.title)
-            sqlite3_bind_double(stmt, 4, item.start)
-            sqlite3_bind_double(stmt, 5, item.stop)
-            bind(stmt, 6, item.detail)
-            sqlite3_step(stmt)
-            sqlite3_reset(stmt)
-        }
-        sqlite3_finalize(stmt)
-    }
-
-    private func readChannels(_ profile: String) -> [ChannelItem] {
-        var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, "SELECT id, name, grp, url, logo, tvg, catchup, favorite, hidden, locked, archiveKind, archiveTemplate, archiveDays FROM channels WHERE profile = ?;", -1, &stmt, nil)
-        bind(stmt, 1, profile)
-        var out: [ChannelItem] = []
-        out.reserveCapacity(1024)
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            out.append(ChannelItem(
-                id: text(stmt, 0), name: text(stmt, 1), group: text(stmt, 2), url: text(stmt, 3),
-                logo: text(stmt, 4), tvgId: text(stmt, 5),
-                catchup: sqlite3_column_int(stmt, 6) == 1,
-                favorite: sqlite3_column_int(stmt, 7) == 1,
-                hidden: sqlite3_column_int(stmt, 8) == 1,
-                locked: sqlite3_column_int(stmt, 9) == 1,
-                archiveKind: text(stmt, 10), archiveTemplate: text(stmt, 11), archiveDays: Int(sqlite3_column_int(stmt, 12))
-            ))
-        }
-        sqlite3_finalize(stmt)
-        return out
-    }
-
-    private func readMovies(_ profile: String) -> [MovieItem] {
-        var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, "SELECT id, name, grp, url, poster, plot, series, watched, position FROM movies WHERE profile = ?;", -1, &stmt, nil)
-        bind(stmt, 1, profile)
-        var out: [MovieItem] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            out.append(MovieItem(
-                id: text(stmt, 0), name: text(stmt, 1), group: text(stmt, 2), url: text(stmt, 3),
-                poster: text(stmt, 4), plot: text(stmt, 5),
-                series: sqlite3_column_int(stmt, 6) == 1,
-                watched: sqlite3_column_int(stmt, 7) == 1,
-                position: sqlite3_column_double(stmt, 8)
-            ))
-        }
-        sqlite3_finalize(stmt)
-        return out
-    }
-
-    private func readProgrammes() -> [ProgrammeItem] {
-        var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, "SELECT id, channel, title, start, stop, detail FROM programmes ORDER BY start;", -1, &stmt, nil)
-        var out: [ProgrammeItem] = []
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            out.append(ProgrammeItem(
-                id: text(stmt, 0), channelId: text(stmt, 1), title: text(stmt, 2),
-                start: sqlite3_column_double(stmt, 3), stop: sqlite3_column_double(stmt, 4), detail: text(stmt, 5)
-            ))
-        }
-        sqlite3_finalize(stmt)
-        return out
-    }
-
-    private func exec(_ sql: String) {
-        sqlite3_exec(db, sql, nil, nil, nil)
-    }
-
-    private func run(_ sql: String, _ values: [Any]) {
-        var stmt: OpaquePointer?
-        sqlite3_prepare_v2(db, sql, -1, &stmt, nil)
-        for (i, value) in values.enumerated() {
-            if let s = value as? String { bind(stmt, Int32(i + 1), s) }
-            if let d = value as? Double { sqlite3_bind_double(stmt, Int32(i + 1), d) }
-        }
-        sqlite3_step(stmt)
-        sqlite3_finalize(stmt)
     }
 
     private func bind(_ stmt: OpaquePointer?, _ index: Int32, _ value: String) {
         sqlite3_bind_text(stmt, index, value, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
     }
+    private func bind(_ stmt: OpaquePointer?, _ index: Int32, _ value: Bool) { sqlite3_bind_int(stmt, index, value ? 1 : 0) }
 
     private func text(_ stmt: OpaquePointer?, _ index: Int32) -> String {
         guard let c = sqlite3_column_text(stmt, index) else { return "" }
         return String(cString: c)
     }
+    private func int(_ stmt: OpaquePointer?, _ index: Int32) -> Int { Int(sqlite3_column_int64(stmt, index)) }
+    private func flag(_ stmt: OpaquePointer?, _ index: Int32) -> Bool { sqlite3_column_int(stmt, index) == 1 }
 }

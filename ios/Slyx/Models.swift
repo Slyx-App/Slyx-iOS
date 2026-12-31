@@ -6,9 +6,18 @@ struct Profile: Codable, Identifiable, Hashable {
     var name: String
     var pin: String?
     var guest: Bool
+    /// Цвет + значок × 100, как на Android.
+    var color: Int? = nil
+
+    /// У каждого гостя один плейлист или портал; второй получает следующий гость.
+    static let guests = ["guest", "guest-2", "guest-3", "guest-4"]
+    static let home = "home"
 }
 
 struct SourceRecord: Codable, Identifiable, Hashable {
+    /// Плейлист без хозяина виден всем профилям.
+    static let everyone = "*"
+
     var id: String
     var profileId: String
     var name: String
@@ -30,6 +39,36 @@ struct SourceRecord: Codable, Identifiable, Hashable {
     var timezone: String? = nil
     var portalLanguage: String? = nil
     var liveFormat: String? = nil
+    var agent: String? = nil
+    /// auto, off, launch, h6, h12, d3, d7
+    var refreshEvery: String? = nil
+    /// now, later, off
+    var loadLive: String? = nil
+    var loadMovies: String? = nil
+    var loadSeries: String? = nil
+    /// Категории эфира в порядке провайдера.
+    var groupOrder: [String]? = nil
+    /// Адреса программы из шапки плейлиста или от провайдера.
+    var foundGuides: [String]? = nil
+    var updatedAt: Double? = nil
+    var guideUpdatedAt: Double? = nil
+    var expiresAt: Double? = nil
+
+    var isDemo: Bool { url == "demo" }
+    var shared: Bool { profileId == Self.everyone }
+    /// Все ключи источника начинаются с этого.
+    var prefix: String { id + "|" }
+
+    static func blank(profile: String) -> SourceRecord {
+        SourceRecord(id: UUID().uuidString, profileId: profile, name: "", kind: "m3u", url: "", login: "", password: "",
+                     mac: "", serial: "", model: "MAG250", enabled: true, refreshOnLaunch: true, epgUrls: [])
+    }
+
+    /// Только то, от чего зависит ответ провайдера: смена имени или расписания проверку не сбрасывает.
+    var connection: [String] {
+        [kind, url, login, password, mac, serial, model, deviceId ?? "", deviceId2 ?? "", signature ?? "",
+         timezone ?? "", liveFormat ?? "", agent ?? "", loadLive ?? "", loadMovies ?? "", loadSeries ?? ""]
+    }
 }
 
 struct ChannelItem: Codable, Identifiable, Hashable {
@@ -46,6 +85,9 @@ struct ChannelItem: Codable, Identifiable, Hashable {
     var archiveKind: String? = nil
     var archiveTemplate: String? = nil
     var archiveDays: Int? = nil
+    var headers: [String: String]? = nil
+    var epgShift: Int? = nil
+    var number: Int? = nil
 }
 
 struct MovieItem: Codable, Identifiable, Hashable {
@@ -58,6 +100,7 @@ struct MovieItem: Codable, Identifiable, Hashable {
     var series: Bool
     var watched: Bool
     var position: Double
+    var headers: [String: String]? = nil
 }
 
 struct EpisodeItem: Codable, Identifiable, Hashable {
@@ -67,6 +110,7 @@ struct EpisodeItem: Codable, Identifiable, Hashable {
     var number: Int
     var title: String
     var url: String
+    var headers: [String: String]? = nil
 }
 
 struct ProgrammeItem: Codable, Identifiable, Hashable {
@@ -81,9 +125,6 @@ struct ProgrammeItem: Codable, Identifiable, Hashable {
 struct AppSnapshot: Codable {
     var profiles: [Profile]
     var sources: [SourceRecord]
-    var channels: [String: [ChannelItem]]?
-    var movies: [String: [MovieItem]]?
-    var programmes: [ProgrammeItem]?
     var recent: [String: [String]]
     var language: String
     var theme: String
@@ -92,7 +133,6 @@ struct AppSnapshot: Codable {
     var mode: String
     var wifiOnly: Bool
     var keepDays: Int
-    var parentalPin: String
     var hiddenGroups: [String]
     var refreshHours: Int?
     var parentalHash: String?

@@ -10,8 +10,26 @@ import com.yai.player.core.model.Channel
  */
 object ChannelNameNormalizer {
     private val quality = Regex(
-        "(^|[^\\p{L}\\p{N}])(full\\s*hd|ultra\\s*hd|fhd|uhd|qhd|hd|sd|hq|lq|4k|8k|hevc|h\\.?26[45]|50\\s*fps|60\\s*fps|orig(inal)?)(?=$|[^\\p{L}\\p{N}])",
+        "(full\\s*hd|ultra\\s*hd|fhd|uhd|qhd|hd|sd|hq|lq|4k|8k|hevc|h\\.?26[45]|50\\s*fps|60\\s*fps|orig(inal)?)",
     )
+
+    /** Убирает пометки качества, стоящие отдельным словом. Границы слова проверяются здесь: на iOS в Regex нет \\p{L} и \\p{N}. */
+    private fun withoutQuality(name: String): String {
+        val out = StringBuilder(name.length)
+        var from = 0
+        var search = 0
+        while (search < name.length) {
+            val found = quality.find(name, search) ?: break
+            val start = found.range.first
+            val end = found.range.last + 1
+            val whole = (start == 0 || !name[start - 1].isLetterOrDigit()) && (end == name.length || !name[end].isLetterOrDigit())
+            if (!whole) { search = start + 1; continue }
+            out.append(name, from, start).append(' ')
+            from = end
+            search = end
+        }
+        return out.append(name, from, name.length).toString()
+    }
 
     private val cyrillic = mapOf(
         'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ё' to "e", 'ж' to "zh", 'з' to "z",
@@ -23,7 +41,7 @@ object ChannelNameNormalizer {
 
     fun normalize(name: String): String {
         var s = name.lowercase()
-        s = quality.replace(s, "$1 ")
+        s = withoutQuality(s)
         val latin = StringBuilder(s.length + 8)
         for (c in s) {
             val mapped = cyrillic[c]

@@ -28,6 +28,7 @@ final class VlcBox {
         guard let media = player?.media else { return 0 }
         return max(0, Double(media.length.intValue) / 1000)
     }
+    var failed: Bool { player?.state == .error }
     var ended: Bool { player?.state == .ended }
     var running: Bool { player?.isPlaying == true }
     var audioName: String? {
@@ -46,6 +47,9 @@ final class VlcBox {
     var compression = false
     var hasSelectedAudio: Bool { (player?.currentAudioTrackIndex ?? -1) >= 0 }
     var videoSize: CGSize { player?.videoSize ?? .zero }
+
+    func stretch(_ wide: Bool) { if let player { SlyxWide(player, wide) } }
+    func record(_ folder: String?) { if let player { SlyxRecord(player, folder) } }
 
     func applyTone() {
         guard let player else { return }
@@ -123,6 +127,8 @@ final class VlcBox {
 struct VlcSurface: UIViewRepresentable {
     let url: String
     let box: VlcBox
+    var headers: [String: String] = [:]
+    var live = false
 
     func makeUIView(context: Context) -> UIView {
         let view = UIView()
@@ -132,7 +138,7 @@ struct VlcSurface: UIViewRepresentable {
         if let mediaURL = URL(string: url) {
             let prefs = UserDefaults.standard
             box.compression = prefs.bool(forKey: "eq") && prefs.bool(forKey: "compressor")
-            SlyxConfigureMedia(player, mediaURL, box.compression)
+            SlyxConfigureMedia(player, mediaURL, box.compression, headers["User-Agent"] ?? "", headers["Referer"] ?? "", live)
         }
         box.player = player
         player.play()

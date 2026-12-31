@@ -55,7 +55,7 @@ struct Brand: View {
             }
             VStack(spacing: 0) {
                 HStack(spacing: 0) { Text("Sly"); Text("X").foregroundStyle(spectrum) }.font(.system(size: 48,weight: .bold,design: .rounded)).italic().scaleEffect(x: 1.18,y: 0.92)
-                Text("PLAYER").font(.caption.bold()).tracking(9)
+                Text("PLAYER").font(Onest.captionB).tracking(9)
             }
         }.accessibilityElement(children: .ignore).accessibilityLabel("SlyX Player")
     }
@@ -72,8 +72,7 @@ struct LookSelector: View {
 
     private func choice(_ name: String) -> some View {
         Button {
-            store.shell = name
-            store.persistSettings()
+            store.pickLook(name)
         } label: {
             VStack(alignment: .leading) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -92,10 +91,17 @@ struct LookSelector: View {
                         }
                     }
                 }.padding(8).background(Color.black.opacity(0.56), in: RoundedRectangle(cornerRadius: 12))
-                HStack(spacing: 5) { if store.shell == name { Circle().fill(.cyan).frame(width: 8,height: 8) }; Text(store.t(name)).font(.caption.bold()) }
+                HStack(spacing: 5) { if store.shell == name { Circle().fill(.cyan).frame(width: 8,height: 8) }; Text(store.t(name == "vizo" ? "look_vizo" : name)).font(Onest.captionB) }
             }
             .padding(8).frame(maxWidth: 148).glass().shadow(color: store.shell == name ? .cyan.opacity(0.42) : .clear, radius: 10)
             .overlay(RoundedRectangle(cornerRadius: 18).stroke(store.shell == name ? Color.cyan : Color.clear, lineWidth: 2))
+            .overlay(alignment: .topTrailing) {
+                if name == "vizo" {
+                    Text(store.t("look_best")).font(Onest.caption2B).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                        .padding(.horizontal, 9).padding(.vertical, 4).background(spectrum, in: Capsule()).offset(x: 6, y: -9)
+                        .accessibilityIdentifier("look-best")
+                }
+            }
         }.buttonStyle(.plain).accessibilityIdentifier("look-" + name)
             .accessibilityAddTraits(store.shell == name ? .isSelected : [])
     }
@@ -107,10 +113,11 @@ struct StationIcon: View {
         AsyncImage(url: URL(string: channel.logo)) { image in
             image.resizable().scaledToFit()
         } placeholder: {
-            Text(String(channel.name.prefix(2)).uppercased()).font(.caption2.bold())
+            Text(String(channel.name.prefix(1)).uppercased()).font(Onest.subheadlineB)
         }
         .frame(width: 44, height: 44)
-        .background(.cyan.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .background(LinearGradient(colors: [Color(red: 0.16, green: 0.33, blue: 0.47), Color(red: 0.12, green: 0.21, blue: 0.36)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .foregroundStyle(.white)
         .accessibilityHidden(true)
     }
 }
@@ -118,19 +125,26 @@ struct StationIcon: View {
 struct SectionHeader: View {
     @EnvironmentObject var store: AppStore
     let name: String
+    @State private var look = false
     var body: some View {
         HStack(spacing: 9) {
-            if name != "home" { Text(store.t(name)).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.65) }
+            if name != "home" { Text(store.t(name)).font(Onest.titleB).lineLimit(1).minimumScaleFactor(0.65) }
             Spacer()
+            if name == "home" && store.activeSource != nil {
+                Button { Task { await store.refreshActive() } } label: { GlassIcon(symbol: "arrow.clockwise", size: 40).rotationEffect(.degrees(store.loading ? 180 : 0)) }
+                    .disabled(store.loading).accessibilityLabel(store.t("vizo_sync")).accessibilityIdentifier("home-refresh")
+                Button { look = true } label: { GlassIcon(symbol: "paintpalette", size: 40) }
+                    .accessibilityLabel(store.t("shell_appearance")).accessibilityIdentifier("home-theme")
+            }
             NavigationLink { SourcesView() } label: { Image(systemName: "plus.square.on.square").frame(width: 40,height: 40).glass(22) }
                 .accessibilityLabel(store.t("sources")).accessibilityIdentifier("add-" + name)
             NavigationLink { SearchView() } label: { Image(systemName: "magnifyingglass").frame(width: 40,height: 40).glass(22) }
                 .accessibilityLabel(store.t("search")).accessibilityIdentifier("search-" + name)
             Button { store.showSettings = true } label: {
-                Text(String(store.currentProfile?.name.prefix(1) ?? "S")).bold().foregroundStyle(.white)
-                    .frame(width: 40,height: 40).background(Color.teal.gradient, in: Circle())
+                ProfileAvatar(profile: store.currentProfile, size: 40)
             }.accessibilityLabel(store.t("settings")).accessibilityIdentifier(name == "live" ? "open-live-settings" : name + "-settings")
         }.foregroundStyle(store.palette.text)
+        .sheet(isPresented: $look) { LookSheet() }
     }
 }
 
@@ -140,9 +154,11 @@ struct ProgrammeSummary: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             if let p = store.currentProgramme(channel.id) {
-                Text(p.title).font(.caption).lineLimit(1).foregroundStyle(store.palette.secondary)
+                VStack(alignment: .leading, spacing: 5) {
+                Text(p.title).font(Onest.caption).lineLimit(1).foregroundStyle(store.palette.secondary)
                 ProgressView(value: min(1,max(0,(context.date.timeIntervalSince1970 - p.start) / max(1,p.stop - p.start))))
                     .tint(.cyan).accessibilityLabel(p.title)
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
@@ -157,18 +173,18 @@ struct OnAirPreview: View {
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(colors: [.black, .teal.opacity(0.26), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
                 if store.canPreview(channel) {
-                    PlayerLayerSurface(player: store.previewPlayer, fill: false) { _ in }
+                    PlayerLayerSurface(player: store.previewPlayer, gravity: .resizeAspect) { _ in }
                         .allowsHitTesting(false)
                         .task(id: channel.id) { store.startPreview(channel) }
                         .onDisappear { store.pausePreview() }
                 }
                 LinearGradient(colors: [.black.opacity(0.52), .clear, .black.opacity(0.82)], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading) {
-                    Text("● " + store.t("onAir").uppercased()).font(.caption2.bold()).foregroundStyle(.red)
+                    Text("● " + store.t("onAir").uppercased()).font(Onest.caption2B).foregroundStyle(.red)
                     Spacer()
                     HStack {
                         StationIcon(channel: channel)
-                        Text(channel.name).font(.callout.bold())
+                        Text(channel.name).font(Onest.calloutB)
                         Spacer()
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                     }
@@ -190,7 +206,7 @@ struct PosterCard: View {
             if let url = URL(string: art), !art.isEmpty {
                 AsyncImage(url: url) { image in image.resizable().scaledToFit() } placeholder: { ProgressView() }
             } else {
-                Text(String(label.prefix(2))).font(.title2.bold()).foregroundStyle(.white)
+                Text(String(label.prefix(2))).font(Onest.title2B).foregroundStyle(.white)
             }
         }.frame(width: 158,height: 95).clipShape(RoundedRectangle(cornerRadius: 15))
     }
@@ -216,8 +232,8 @@ struct HomeHero: View {
         TimelineView(.periodic(from: .now, by: 60)) { _ in
             let show = store.currentProgramme(channel.id)
             VStack(alignment: .leading, spacing: 8) {
-                Text(store.groupName(channel.group)).foregroundStyle(.mint).font(.caption.bold())
-                Text(show?.title ?? channel.name).font(.system(.largeTitle, design: .rounded).weight(.heavy))
+                Text(store.groupName(channel.group)).foregroundStyle(.mint).font(Onest.captionB)
+                Text(show?.title ?? channel.name).font(Onest.size(33, .heavy, like: .largeTitle))
                     .lineLimit(2).minimumScaleFactor(0.8)
                 if let show {
                     HStack {
@@ -225,9 +241,9 @@ struct HomeHero: View {
                         Text(Date(timeIntervalSince1970: show.start),style: .time)
                         Text("–")
                         Text(Date(timeIntervalSince1970: show.stop),style: .time)
-                    }.font(.caption.bold()).foregroundStyle(.white.opacity(0.78))
+                    }.font(Onest.captionB).foregroundStyle(.white.opacity(0.78))
                     if !show.detail.isEmpty {
-                        Text(show.detail).font(.subheadline).lineLimit(3).foregroundStyle(.white.opacity(0.9))
+                        Text(show.detail).font(Onest.subheadline).lineLimit(3).foregroundStyle(.white.opacity(0.9))
                     }
                 }
             }
@@ -253,7 +269,7 @@ struct HomeHero: View {
                 featuredProgramme(channel)
                 HStack(spacing: 10) {
                     Button { store.openChannel(channel) } label: {
-                        Label(store.t("watchNow"),systemImage: "play.fill").font(.headline)
+                        Label(store.t("watchNow"),systemImage: "play.fill").font(Onest.headline)
                             .padding(.horizontal,22).frame(height: 46).background(spectrum,in: Capsule())
                     }.accessibilityIdentifier("home-banner")
                     Button { store.toggleFavorite(channel) } label: {
@@ -273,8 +289,62 @@ struct HomeHero: View {
 
 struct GlassChip: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+        configuration.label.font(Onest.captionB).lineLimit(1).minimumScaleFactor(0.7)
             .padding(.horizontal,12).frame(minHeight: 40).glass(21)
             .opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+/// Аватар профиля: цвет и значок те же, что на Android.
+struct ProfileAvatar: View {
+    static let pairs: [(Int, Int)] = [(0x2EE6D0, 0x0B6E8F), (0x5AA9FF, 0x2446C8), (0xD38BFF, 0x6A2BD9), (0xFF9A76, 0xD63A5E), (0xFFD166, 0xE07A1F), (0x7BE88E, 0x1B8A5A)]
+    static let glyphs: [String?] = [nil, "bolt.fill", "star.fill", "heart.fill", "face.smiling", "soccerball", "moon.fill", "film", "tv", "music.note"]
+    let profile: Profile?
+    var size: CGFloat = 40
+    var color: Int? = nil
+    var letter: String? = nil
+
+    private static func paint(_ hex: Int) -> Color {
+        Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+
+    var body: some View {
+        let code = profile?.guest == true ? 104 : (color ?? profile?.color ?? 0)
+        let pair = Self.pairs.indices.contains(code % 100) ? Self.pairs[code % 100] : Self.pairs[0]
+        let glyph = Self.glyphs.indices.contains(code / 100) ? Self.glyphs[code / 100] : nil
+        ZStack {
+            Circle().fill(LinearGradient(colors: [Self.paint(pair.0), Self.paint(pair.1)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            Circle().fill(RadialGradient(colors: [.white.opacity(0.5), .clear], center: UnitPoint(x: 0.32, y: 0.18), startRadius: 0, endRadius: size * 0.5))
+            if let glyph { Image(systemName: glyph).font(.system(size: size * 0.44)) }
+            else { Text(String((letter ?? profile?.name ?? "S").trimmingCharacters(in: .whitespaces).prefix(1)).uppercased()).font(.custom("Onest-Bold", fixedSize: size * 0.42)) }
+        }
+        .foregroundStyle(.white).frame(width: size, height: size)
+        .overlay(Circle().stroke(.white.opacity(0.35), lineWidth: 1))
+        .accessibilityHidden(true)
+    }
+}
+
+/// Шесть цветов оформления.
+struct ThemeSwatches: View {
+    @EnvironmentObject var store: AppStore
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 12) {
+            ForEach(["neon", "globus", "ruby", "violet", "ocean", "gold"], id: \.self) { name in swatch(name) }
+        }
+    }
+
+    private func swatch(_ name: String) -> some View {
+        let color = Theme.palette(name: name, dark: true).accent
+        let paint = name == "neon" ? spectrum : LinearGradient(colors: [color.opacity(0.55), color], startPoint: .leading, endPoint: .trailing)
+        let active = store.theme == name
+        return Button { store.theme = name; store.persistSettings() } label: {
+            VStack(spacing: 6) {
+                Capsule().fill(paint).frame(height: 27)
+                    .overlay { if active { Image(systemName: "checkmark").font(Onest.captionB).foregroundStyle(.white) } }
+                Text(store.t(name)).font(Onest.captionB).foregroundStyle(store.palette.text)
+            }.padding(7).background(active ? Color.white.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 14))
+        }.buttonStyle(.plain).accessibilityIdentifier("theme-" + name)
+            .accessibilityAddTraits(active ? .isSelected : [])
     }
 }

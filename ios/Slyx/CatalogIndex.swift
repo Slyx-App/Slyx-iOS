@@ -7,7 +7,11 @@ struct CatalogIndex {
     var numbers = [String: Int]()
     var byID = [String: ChannelItem]()
     var groups = [String: [ChannelItem]]()
+    /// Категории в порядке провайдера.
     var names = [String]()
+    /// Избранное по порядку категорий: так его видно в списке и так его листает плеер.
+    var favorites = [ChannelItem]()
+    var archived = [ChannelItem]()
     var protectionGroups = [String]()
     var films = [MovieItem]()
     var shows = [MovieItem]()
@@ -15,35 +19,35 @@ struct CatalogIndex {
     var seriesGroups = [String]()
     var videos = [MovieItem]()
 
-    static func build(channels: [ChannelItem], movies: [MovieItem], sources: [SourceRecord], hidden: Set<String>) -> CatalogIndex {
-        let active = Set(sources.filter(\.enabled).map(\.id))
-        let allowLegacy = !sources.contains { $0.id == "demo" } || active.contains("demo")
-        func enabled(_ id: String) -> Bool {
-            guard let separator = id.firstIndex(of: "|") else { return allowLegacy }
-            return active.contains(String(id[..<separator]))
-        }
+    static func build(channels: [ChannelItem], movies: [MovieItem], hidden: Set<String>, order: [String]) -> CatalogIndex {
         var result = CatalogIndex()
-        for item in channels where !item.hidden && !hidden.contains(item.group) && enabled(item.id) {
+        var seen = Set<String>(), found = [String]()
+        for item in channels {
+            if seen.insert(item.group).inserted { found.append(item.group) }
+            guard !item.hidden && !hidden.contains(item.group) else { continue }
             result.channels.append(item)
             result.numbers[item.id] = result.channels.count
             result.byID[item.id] = item
             result.groups[item.group, default: []].append(item)
+            if item.catchup { result.archived.append(item) }
         }
-        result.names = result.groups.keys.sorted()
-        result.protectionGroups = Set(channels.map(\.group)).sorted()
+        let known = order.filter { seen.contains($0) }
+        let listed = Set(known)
+        result.protectionGroups = known + found.filter { !listed.contains($0) }
+        result.names = result.protectionGroups.filter { result.groups[$0] != nil }
+        result.favorites = result.names.flatMap { name in (result.groups[name] ?? []).filter(\.favorite) }
+
         var films = Set<String>(), shows = Set<String>()
-        for item in movies where !hidden.contains(item.group) && enabled(item.id) {
+        for item in movies where !hidden.contains(item.group) {
             result.videos.append(item)
             if item.series {
-                shows.insert(item.group)
+                if shows.insert(item.group).inserted { result.seriesGroups.append(item.group) }
                 result.shows.append(item)
             } else {
-                films.insert(item.group)
+                if films.insert(item.group).inserted { result.filmGroups.append(item.group) }
                 result.films.append(item)
             }
         }
-        result.filmGroups = films.sorted()
-        result.seriesGroups = shows.sorted()
         return result
     }
 }

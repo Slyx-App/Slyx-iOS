@@ -68,7 +68,9 @@ class BufferedByteInput(
     }
 
     fun reset() {
+        // Метка одноразовая: иначе буфер рос бы до размера всего файла.
         if (mark >= 0) position = mark
+        mark = -1
     }
 
     fun skip(count: Long) {
