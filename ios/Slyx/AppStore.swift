@@ -758,7 +758,7 @@ final class AppStore: ObservableObject {
             catchupURL = programme == nil ? nil : stream
             catchupTitle = programme?.title
             remember(ch)
-            previewPlayer.pause()
+            if playing?.url != stream || catchupURL != nil { previewPlayer.pause() }
             playing = selected
         }
     }

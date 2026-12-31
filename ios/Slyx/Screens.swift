@@ -729,15 +729,33 @@ struct SourceEditor: View {
         Binding(get: { source[keyPath: key] ?? fallback }, set: { source[keyPath: key] = $0 })
     }
 
+    @ViewBuilder private var macActions: some View {
+        Button { source.mac = randomMac() } label: {
+            Label(store.t("generate"), systemImage: "arrow.triangle.2.circlepath")
+                .font(.subheadline.bold()).foregroundStyle(.white)
+                .padding(.horizontal, 15).frame(minHeight: 44).background(spectrum, in: Capsule())
+        }.buttonStyle(.plain).accessibilityIdentifier("generate-mac")
+        Button {
+            UIPasteboard.general.setItems([[UTType.plainText.identifier: source.mac]],
+                options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+            copied = true
+        } label: {
+            Label(store.t(copied ? "copiedAddress" : "copyAddress"), systemImage: copied ? "checkmark" : "doc.on.doc")
+                .font(.subheadline.bold()).foregroundStyle(store.palette.text)
+                .padding(.horizontal, 15).frame(minHeight: 44).glass(22)
+        }.buttonStyle(.plain).disabled(source.mac.isEmpty).accessibilityIdentifier("copy-mac")
+    }
+
     @ViewBuilder private var providerFields: some View {
                 if source.kind == "stalker" {
                     TextField(store.t("mac"), text: $source.mac).autocorrectionDisabled().privacySensitive().accessibilityIdentifier("source-mac")
                     Text(store.t("macHint")).font(.footnote).foregroundStyle(store.palette.secondary)
-                    Button { source.mac = randomMac(); copied = false } label: {
-                        Label(store.t("generate"), systemImage: "arrow.triangle.2.circlepath").font(.headline).foregroundStyle(.white)
-                            .padding(.horizontal,18).frame(minHeight: 44).background(spectrum, in: Capsule())
-                    }.buttonStyle(.plain).accessibilityIdentifier("generate-mac")
-                    Button(store.t(copied ? "copiedAddress" : "copyAddress")) { UIPasteboard.general.setItems([[UTType.plainText.identifier: source.mac]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)]); copied = true }.disabled(source.mac.isEmpty).accessibilityIdentifier("copy-mac")
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { macActions }.fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 10) { macActions }
+                    }
+                    .listRowBackground(Color.clear)
+                    .onChange(of: source.mac) { _ in copied = false }
                 }
                 if source.kind != "m3u" {
                     TextField(store.t("login"), text: $source.login).textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive().accessibilityIdentifier("source-login")
@@ -747,8 +765,8 @@ struct SourceEditor: View {
                     Section(store.t("deviceInfo")) {
                         TextField(store.t("model"), text: $source.model)
                         TextField(store.t("serial"), text: $source.serial)
-                        TextField("Device ID", text: value(\.deviceId))
-                        TextField("Device ID 2", text: value(\.deviceId2))
+                        TextField(store.t("deviceId"), text: value(\.deviceId))
+                        TextField(store.t("deviceId") + " 2", text: value(\.deviceId2))
                         SecureField(store.t("portalSignature"), text: value(\.signature))
                         Picker(store.t("serverZone"), selection: value(\.timezone)) {
                             Text(store.t("auto")).tag("")
@@ -877,7 +895,7 @@ struct SourceEditor: View {
             .background(CanvasBackground())
             .safeAreaInset(edge: .bottom) { if !choosing { sourceActions } }
             .onAppear { choosing = source.url.isEmpty && source.name.isEmpty }
-            .navigationTitle(store.t(choosing ? "chooseSource" : source.kind)).navigationBarTitleDisplayMode(.large)
+            .navigationTitle(store.t(choosing ? "chooseSource" : source.kind)).navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top) {
                 if let status {
                     Text(status).foregroundStyle(status == "OK" ? Color.green : Color.red)

@@ -67,6 +67,7 @@ struct PlayerView: View {
                 do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
             }
         }
+        .onChange(of: title) { _ in publishNowPlaying() }
         .onDisappear {
             saveTime()
             sleepTask?.cancel()
@@ -158,7 +159,7 @@ struct PlayerView: View {
             .accessibilityLabel(store.t("cancel"))
             if let channel = store.playing { StationIcon(channel: channel) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline).lineLimit(1)
+                Text(title).font(.headline).lineLimit(1).accessibilityIdentifier("player-title")
                 Text(engineName).accessibilityIdentifier(outputIdentifier).font(.caption).foregroundStyle(.white.opacity(0.7))
             }
             Spacer()

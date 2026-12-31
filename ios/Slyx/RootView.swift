@@ -10,26 +10,16 @@ struct RootView: View {
     @Environment(\.dynamicTypeSize) private var systemSize
     @State private var unlockPin = ""
 
-    private var playback: Binding<PlaybackItem?> {
+    // Keep a single cover while switching channels or advancing the queue.
+    private var presentingPlayer: Binding<Bool> {
         Binding(
-            get: {
-                if let channel = store.playing {
-                    let url = store.catchupURL ?? channel.url
-                    let title = store.catchupTitle ?? channel.name
-                    return PlaybackItem(id: "live-" + channel.id + url, title: title, url: url, live: store.catchupURL == nil)
-                }
-                if let movie = store.playingMovie {
-                    return PlaybackItem(id: "vod-" + movie.id, title: movie.name, url: movie.url, live: false)
-                }
-                return nil
-            },
-            set: { item in
-                if item == nil {
-                    store.playing = nil
-                    store.playingMovie = nil
-                    store.catchupURL = nil
-                    store.catchupTitle = nil
-                }
+            get: { store.playing != nil || store.playingMovie != nil },
+            set: { visible in
+                guard !visible else { return }
+                store.playing = nil
+                store.playingMovie = nil
+                store.catchupURL = nil
+                store.catchupTitle = nil
             }
         )
     }
@@ -48,9 +38,8 @@ struct RootView: View {
         .onChange(of: scenePhase) { phase in if phase == .active { Task { await store.refreshIfDue() } } }
         .transaction { if reduceMotion { $0.disablesAnimations = true } }
         .background(store.palette.bg.ignoresSafeArea())
-        .fullScreenCover(item: playback) { item in
-            PlayerView(title: item.title, url: item.url, isLive: item.live).id(item.id)
-                .environmentObject(store)
+        .fullScreenCover(isPresented: presentingPlayer) {
+            PlaybackSurface().environmentObject(store)
         }
         .fullScreenCover(isPresented: $store.showSettings, onDismiss: {
             guard let item = store.pendingLocalPlayback else { return }
@@ -78,11 +67,19 @@ struct RootView: View {
     }
 }
 
-struct PlaybackItem: Identifiable {
-    var id: String
-    var title: String
-    var url: String
-    var live: Bool
+private struct PlaybackSurface: View {
+    @EnvironmentObject var store: AppStore
+
+    var body: some View {
+        if let channel = store.playing {
+            let url = store.catchupURL ?? channel.url
+            let live = store.catchupURL == nil
+            PlayerView(title: store.catchupTitle ?? channel.name, url: url, isLive: live)
+                .id((live ? "live-" : "archive-") + url)
+        } else if let movie = store.playingMovie {
+            PlayerView(title: movie.name, url: movie.url, isLive: false).id(movie.id)
+        }
+    }
 }
 
 struct WhoView: View {

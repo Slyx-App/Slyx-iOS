@@ -490,10 +490,16 @@ final class SlyxUITests: XCTestCase {
         defer { XCUIDevice.shared.orientation = .portrait }
         XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
         attach(app, name: "player-landscape")
+        let title = app.staticTexts["player-title"]
+        let original = title.label
+        XCTAssertFalse(original.isEmpty)
         app.buttons["player-next"].tap()
-        XCTAssertTrue(app.buttons["player-prev"].waitForExistence(timeout: 10))
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label != %@ AND label != ''", original), object: title)
+        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 25), .completed)
         app.buttons["player-prev"].tap()
-        XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 10))
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label == %@", original), object: title)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 25), .completed)
+        XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
     }
 
     func testVLCTransportStream() { verifyVideo("ts") }
