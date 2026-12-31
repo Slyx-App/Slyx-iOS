@@ -573,11 +573,16 @@ final class SlyxUITests: XCTestCase {
         app.launchArguments = ["-slyx-reset"]
         app.launch()
         XCTAssertTrue(app.buttons["profile-guest"].waitForExistence(timeout: 12))
-        XCUIDevice.shared.orientation = .portrait
-        attach(app, name: "tablet-welcome")
-        XCUIDevice.shared.orientation = .landscapeLeft
+        // Select the profile in portrait, with no second rotation before the tap.
         attach(app, name: "ipad-welcome")
+        XCUIDevice.shared.orientation = .portrait
+        let portrait = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            app.frame.width < app.frame.height
+        }, object: app)
+        XCTAssertEqual(XCTWaiter.wait(for: [portrait], timeout: 15), .completed)
+        attach(app, name: "tablet-welcome")
         enterGuest(app)
+        XCUIDevice.shared.orientation = .landscapeLeft
         XCTAssertFalse(app.buttons["tab-home"].exists)
         let live = app.buttons["side-live"]
         XCTAssertTrue(live.waitForExistence(timeout: 10))

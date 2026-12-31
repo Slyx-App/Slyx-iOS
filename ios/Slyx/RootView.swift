@@ -135,8 +135,8 @@ struct WhoView: View {
                                     .overlay { if profile.guest { Image(systemName: "bolt.fill").font(.title).foregroundStyle(.white) } else { Text(String(profile.name.prefix(1))).font(.title).foregroundStyle(.white) } }
                                 Text(store.profileLabel(profile)).foregroundStyle(store.palette.text)
                             }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
                         .accessibilityLabel(store.profileLabel(profile))
                         .accessibilityIdentifier("profile-\(profile.id)")
                     }

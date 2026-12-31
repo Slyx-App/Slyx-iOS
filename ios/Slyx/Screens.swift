@@ -462,6 +462,16 @@ struct LibraryView: View {
     @State private var group = ""
     @State private var search = ""
 
+    private func categoryButton(_ title: String, _ key: String) -> some View {
+        Button { group = key } label: {
+            Text(title).font(.subheadline.bold()).padding(.horizontal, 14)
+                .frame(minHeight: 44).foregroundStyle(store.palette.text)
+                .background { if group == key { Capsule().fill(spectrum) } }
+                .glass(22)
+        }
+        .accessibilityAddTraits(group == key ? .isSelected : [])
+    }
+
     @State private var matches = [MovieItem]()
     @State private var searching = false
 
@@ -469,15 +479,15 @@ struct LibraryView: View {
         VStack(alignment: .leading) {
             Text(series ? store.t("series") : store.t("movies")).font(.title.bold()).foregroundStyle(store.palette.text).padding()
             let all = series ? store.index.shows : store.index.films
-            TextField(store.t("search"), text: $search).textFieldStyle(.roundedBorder).padding(.horizontal)
+            TextField(store.t("search"), text: $search).padding(13).glass(15).padding(.horizontal)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack {
-                    Button(store.t(series ? "series" : "movies")) { group = "" }
-                    Button(store.t("latest")) { group = "__new" }
+                    categoryButton(store.t(series ? "series" : "movies"), "")
+                    categoryButton(store.t("latest"), "__new")
                     ForEach(series ? store.index.seriesGroups : store.index.filmGroups, id: \.self) { category in
-                        Button(store.groupName(category)) { group = category }
+                        categoryButton(store.groupName(category), category)
                     }
-                }.buttonStyle(.bordered).padding(.horizontal)
+                }.buttonStyle(.plain).padding(.horizontal)
             }
             let items = search.isEmpty && group.isEmpty ? all : matches
             if searching { ProgressView() } else if items.isEmpty {
@@ -527,9 +537,20 @@ struct LibraryView: View {
     }
 }
 
+private struct LibraryActionStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.subheadline.bold())
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle()).glass(16)
+            .opacity(configuration.isPressed ? 0.65 : 1)
+    }
+}
+
 struct SeriesDetail: View {
     @EnvironmentObject var store: AppStore
     let item: MovieItem
+    @State private var marked = false
     let series: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -549,7 +570,13 @@ struct SeriesDetail: View {
                         .accessibilityIdentifier("play-movie")
                     DownloadButton(movie: item)
                 }
-                Button(store.t("watched")) { store.markWatched(item) }
+                Button {
+                    store.markWatched(item)
+                    marked = true
+                } label: {
+                    Label(store.t("watched"), systemImage: marked || item.watched ? "checkmark.circle.fill" : "circle")
+                }
+                .disabled(marked || item.watched)
                     .accessibilityIdentifier("mark-watched")
                 if series {
                     let list = store.episodes(for: item.id)
@@ -583,8 +610,12 @@ struct SeriesDetail: View {
                     }
                 }
             }
+            .buttonStyle(LibraryActionStyle())
+            .frame(maxWidth: 620, alignment: .leading)
             .padding()
         }
+        .foregroundStyle(store.palette.text)
+        .background(CanvasBackground())
         .task { if series { await store.loadSeries(item) } }
     }
 }
