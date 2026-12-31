@@ -1,3 +1,3 @@
-coldStartWallMs=40266
-launchToFirstScreenMs=11240
-memoryMB=161
+coldStartWallMs=11625
+launchToFirstScreenMs=1992
+memoryMB=107

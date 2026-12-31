@@ -1,77 +1,143 @@
-[
-  {
-    "attachments" : [
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "28AFE71E-8388-4B55-93AB-E48B599872E5.png",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "playlist-path_0_F78EACCE-C54D-41E8-BF77-79D17183E720.png",
-        "timestamp" : 1798455061.031
-      }
-    ],
-    "testIdentifier" : "SlyxUITests/testAddCheckSaveChannelsPlayback()",
-    "testIdentifierURL" : "test://com.apple.xcode/Slyx/SlyxUITests/SlyxUITests/testAddCheckSaveChannelsPlayback"
-  },
-  {
-    "attachments" : [
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "532719BB-14A7-45C1-9C1C-1B77B21E3F43.png",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "source-editor_0_3A825D31-1340-4C59-AC34-AEF4C7BCAFB3.png",
-        "timestamp" : 1798455147.458
-      }
-    ],
-    "testIdentifier" : "SlyxUITests/testAddPlaylistPathShowsEditor()",
-    "testIdentifierURL" : "test://com.apple.xcode/Slyx/SlyxUITests/SlyxUITests/testAddPlaylistPathShowsEditor"
-  },
-  {
-    "attachments" : [
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "F03F220F-E587-44C2-807C-14F9CFAFE08D.png",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "player_0_F55DD9AD-35E9-40C8-B302-4FD176EC61E0.png",
-        "timestamp" : 1798455308.782
-      }
-    ],
-    "testIdentifier" : "SlyxUITests/testDemoPlaylistOpensChannel()",
-    "testIdentifierURL" : "test://com.apple.xcode/Slyx/SlyxUITests/SlyxUITests/testDemoPlaylistOpensChannel"
-  },
-  {
-    "attachments" : [
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "FEFC29B2-FD86-4FF6-A08D-1554B3A3BD8A.png",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "settings_0_6B67A23D-1052-4347-8D59-1779F17B335E.png",
-        "timestamp" : 1798455409.393
-      }
-    ],
-    "testIdentifier" : "SlyxUITests/testGuestOpensHomeAndSettings()",
-    "testIdentifierURL" : "test://com.apple.xcode/Slyx/SlyxUITests/SlyxUITests/testGuestOpensHomeAndSettings"
-  },
-  {
-    "attachments" : [
-      {
-        "configurationName" : "Test Scheme Action",
-        "deviceId" : "15ADD702-F910-4481-A923-7A030B0B44DB",
-        "deviceName" : "iPhone 16 Pro",
-        "exportedFileName" : "E2BFD3DD-7151-47C2-9517-4F3397EBAF36.png",
-        "isAssociatedWithFailure" : false,
-        "suggestedHumanReadableName" : "guide_0_7607F761-8FEC-4C6B-A5E2-8BF0A4E128B3.png",
-        "timestamp" : 1798455444.903
-      }
-    ],
-    "testIdentifier" : "SlyxUITests/testGuideAndSearchAfterDemo()",
-    "testIdentifierURL" : "test://com.apple.xcode/Slyx/SlyxUITests/SlyxUITests/testGuideAndSearchAfterDemo"
-  }
-]
+{
+  "commit": "eeba00d",
+  "run": "52935341165",
+  "conclusion": "failure",
+  "images": [
+    {
+      "file": "equalizer-mkv.png",
+      "sha256": "1BE303CF6123A05179FB065C33DFB90D2FC455822E28E44A9D86FD4E9B7FB4F0"
+    },
+    {
+      "file": "equalizer-ts.png",
+      "sha256": "1BE303CF6123A05179FB065C33DFB90D2FC455822E28E44A9D86FD4E9B7FB4F0"
+    },
+    {
+      "file": "guide.png",
+      "sha256": "A12E79E75C2B1692DED7864C63D694886B49CD5BB4BEBC75DE9DEA8EA30EFBD4"
+    },
+    {
+      "file": "home-content.png",
+      "sha256": "4C9555EC014F4390838F4CBD9A1D0C74943594ED79AC0A471C2E616B4260D552"
+    },
+    {
+      "file": "home.png",
+      "sha256": "BEE259C3FB37B80D6945ADEE0A5B7EFFEA885D91F05FA49B435D4FE06AFFFA6D"
+    },
+    {
+      "file": "ipad-guide.png",
+      "sha256": "CBB5CF1E80428299579A77C2E902454BC850147F660B4E8416D906DE7349E7D0"
+    },
+    {
+      "file": "ipad-live.png",
+      "sha256": "5332F16DAFCA733A0E5A9EEFEC8DD25A0D8A806A4632F2018155DFB13B98BC00"
+    },
+    {
+      "file": "ipad-sources.png",
+      "sha256": "2E00B7AA6BF98C373CE11CF2125A2FD64706E3A6E53118C038E07D09676C8830"
+    },
+    {
+      "file": "live.png",
+      "sha256": "10A2FCE639601B4A1FC829515B0E759B2DDCBF56BCAF394DDEEC559FCBB19A55"
+    },
+    {
+      "file": "movies.png",
+      "sha256": "6068952C2B7C6E5548A202387F57D4E5EA9F3BC1E1E29B8C115F6EA08526626F"
+    },
+    {
+      "file": "player.png",
+      "sha256": "F78835A96CFC6CAD0D189DC64CF11F1574D1018490340D2597A84FBBEBAC4F69"
+    },
+    {
+      "file": "playlist-path.png",
+      "sha256": "57C64CE71A1CE8219E24258034E95283789032064C6959C904DCCAB884BE40F3"
+    },
+    {
+      "file": "remote.png",
+      "sha256": "D1FB248DFA22D851A461D231F3BBD7096DDAA76917214B998FE0FEFF348BDD05"
+    },
+    {
+      "file": "search.png",
+      "sha256": "1A3CECDB378AA0FDBF5DDFBCDBB7F12BA39A4954A2BF5697814F223AC108F549"
+    },
+    {
+      "file": "series.png",
+      "sha256": "27857C93C28D6576CC430DCE2BB40CD685809A2C49F82E76EB77EE013ADC93EB"
+    },
+    {
+      "file": "settings.png",
+      "sha256": "CB87CD8339CC9AE15997A5C96BE36BD7413FAD51BD2BB480DD5FC6CEC9023DAC"
+    },
+    {
+      "file": "shows.png",
+      "sha256": "D2B459F2BB37B4A31B27E57D1F0F86575BDA003B5CB65B59C28592DEBEB114D2"
+    },
+    {
+      "file": "source-disabled.png",
+      "sha256": "44969F8254419ABA2ACE911B4E3247F84E885C05A22EBBC62FBBC4D2F191ABE0"
+    },
+    {
+      "file": "source-editor.png",
+      "sha256": "3D946F7CCCCA90FAF49359A49E8F13C8ED73DD1E201724A251CF393D2E9C1269"
+    },
+    {
+      "file": "source-stalker.png",
+      "sha256": "7FB987C34261306D77E89D086C84A23BED1ACFFD5E7C0D74BC0D20373512DE98"
+    },
+    {
+      "file": "source-types.png",
+      "sha256": "08B1D984FD8F9F1E62835D5878D123177061736A9D8664409A81C25121C3ECC2"
+    },
+    {
+      "file": "source-xtream.png",
+      "sha256": "83AFE8B2299504F87300713613AD311B9B299936754597ACF06367EE66024FA4"
+    },
+    {
+      "file": "vlc-mkv.png",
+      "sha256": "77D7375E195FF86BD698ECA3A216E31BFA22F9D1B37ECED5D2A2F3C754DAC31E"
+    },
+    {
+      "file": "vlc-ts.png",
+      "sha256": "712453E94E9738C16D38930CDBACC9B47582A74DF2A5F2D7D479FB8A6AFFBF92"
+    },
+    {
+      "file": "welcome-vizo.png",
+      "sha256": "9C55086E32F391C599BABD9BAFBA0B4792A59703B579FBC27FB8147CAECBE639"
+    },
+    {
+      "file": "welcome.png",
+      "sha256": "07F98A03E3375ADC12C6032A04AC91C3A06DD060834BCAE9601E9B4B50924BBE"
+    },
+    {
+      "file": "player-landscape.png",
+      "sha256": "B43B11D95B3C7C15E293F5D931730F705A26E58D8DEFB7983755B106DA418242"
+    },
+    {
+      "file": "vlc-legacy.png",
+      "sha256": "0FD579ACBEAEDC1AC290D39EED5875DCB49CCBA917D8F460AE9095A460B0773A"
+    },
+    {
+      "file": "equalizer-legacy.png",
+      "sha256": "1BE303CF6123A05179FB065C33DFB90D2FC455822E28E44A9D86FD4E9B7FB4F0"
+    },
+    {
+      "file": "tablet-welcome.png",
+      "sha256": "5FDDC144518A04F4321F737F413F7EAAD347394A25481A77A4D6FE649859D461"
+    },
+    {
+      "file": "tablet-add.png",
+      "sha256": "CC912853D7AA9D5EE291619912CD68C75C018988E51D73D46DD8F7E288339867"
+    },
+    {
+      "file": "tablet-stalker.png",
+      "sha256": "DA4B1231292ABBF36B9D15C6ACCC927C267B41724E47E1CA7ACBEE29BAC412DA"
+    },
+    {
+      "file": "ipad-welcome.png",
+      "sha256": "5CC9CA8BDC6234022A8D4517412B7DB907A6D8EBCE32C72C0E322294C5BB23D4"
+    },
+    {
+      "file": "ipad-stalker.png",
+      "sha256": "7947B9F0582D377AD1B8F637EFC8FC406D3ECE77B2FFDD1EA6B20437230D569E"
+    }
+  ]
+}
