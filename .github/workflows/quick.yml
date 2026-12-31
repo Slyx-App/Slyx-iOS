@@ -106,6 +106,7 @@ jobs:
           done
           kill $watcher || true
           head -200 hot.log 2>/dev/null || true
+          find ~/Library/Developer/CoreSimulator/Devices/*/data/Containers/Data/Application/*/tmp -name hang.txt 2>/dev/null | while read -r f; do echo "HANGFILE"; head -c 180000 "$f" | xcrun swift-demangle -simplified | cut -c1-230; done || true
           exit $failed
       - name: Снимки в ветку ci-shots
         if: always()

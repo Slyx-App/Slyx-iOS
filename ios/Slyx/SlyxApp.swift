@@ -35,6 +35,9 @@ struct SlyxApp: App {
         #if DEBUG
         if CommandLine.arguments.contains("-slyx-reset") { Self.resetStorage() }
         #endif
+        #if DEBUG
+        HangWatch.start()
+        #endif
         UNUserNotificationCenter.current().delegate = ReminderCenter.shared
         _store = StateObject(wrappedValue: AppStore())
     }

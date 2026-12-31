@@ -186,7 +186,7 @@ final class SlyxUITests: XCTestCase {
 
     private func startDemo() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-look.guest", "classic", "-slyx-reset"]
+        app.launchArguments = ["-slyx-hangwatch", "-look.guest", "classic", "-slyx-reset"]
         app.launch()
         enterGuest(app)
         app.buttons["load-demo"].tap()
@@ -332,6 +332,27 @@ final class SlyxUITests: XCTestCase {
         }
         app.buttons["settings-tab-guide"].tap()
         XCTAssertTrue(app.buttons["guide-prev"].waitForExistence(timeout: 10))
+    }
+
+    /// Поворот во время просмотра: канал открыт из списка или из превью.
+    func testChannelRotation() { rotate(preview: false) }
+    func testChannelRotationPreview() { rotate(preview: true) }
+
+    private func rotate(preview: Bool) {
+        let app = startDemo()
+        app.buttons["tab-live"].tap()
+        let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-' AND identifier CONTAINS '|'")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 10))
+        if preview { app.buttons["channel-preview"].tap() } else { channel.tap() }
+        XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
+        attach(app, name: preview ? "player-landscape" : "player-landscape-list")
+        let title = app.staticTexts["player-title"]
+        let original = title.label
+        app.buttons["player-next"].tap()
+        XCTAssertTrue(settles { title.exists && !title.label.isEmpty && title.label != original })
     }
 
     /// Симулятор с видео в альбомном виде отвечает по многу секунд: спрашиваем редко, чтобы не мешать ему.
@@ -647,10 +668,6 @@ final class SlyxUITests: XCTestCase {
         preview.tap()
         XCTAssertTrue(app.buttons["player-close"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
-        XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
-        attach(app, name: "player-landscape")
         let title = app.staticTexts["player-title"]
         let original = title.label
         XCTAssertFalse(original.isEmpty)
