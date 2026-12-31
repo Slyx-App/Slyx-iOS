@@ -173,7 +173,7 @@ struct OnAirPreview: View {
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(colors: [.black, .teal.opacity(0.26), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
                 if store.canPreview(channel) {
-                    PlayerLayerSurface(player: store.previewPlayer, fill: false) { _ in }
+                    PlayerLayerSurface(player: store.previewPlayer, gravity: .resizeAspect) { _ in }
                         .allowsHitTesting(false)
                         .task(id: channel.id) { store.startPreview(channel) }
                         .onDisappear { store.pausePreview() }

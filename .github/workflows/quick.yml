@@ -19,7 +19,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: kmp
         with:
           path: |
             ~/.konan
@@ -27,7 +28,7 @@ jobs:
             ~/.gradle/wrapper
           key: kmp-${{ runner.arch }}-${{ hashFiles('gradle/**', '**/*.gradle.kts', 'gradle.properties') }}
           restore-keys: kmp-${{ runner.arch }}-
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: vlc
         with:
           path: ios/Vendor/MobileVLCKit.xcframework
@@ -42,6 +43,20 @@ jobs:
           mv /tmp/MobileVLCKit-binary/MobileVLCKit.xcframework ios/Vendor/
       - name: Ядро для симулятора
         run: ./gradlew :shared:linkDebugFrameworkIosX64 --console=plain -q
+      # Кэш сохраняется сразу: сборка приложения может упасть, а скачанное ещё пригодится.
+      - uses: actions/cache/save@v4
+        if: steps.kmp.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.konan
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.kmp.outputs.cache-primary-key }}
+      - uses: actions/cache/save@v4
+        if: steps.vlc.outputs.cache-hit != 'true'
+        with:
+          path: ios/Vendor/MobileVLCKit.xcframework
+          key: vlc-3.7.5
       - name: Приложение
         run: |
           HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install -q xcodegen

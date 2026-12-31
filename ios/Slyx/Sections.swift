@@ -154,7 +154,7 @@ private struct VideoTile: View {
     let audible: Bool
     @State private var player = AVPlayer()
     var body: some View {
-        PlayerLayerSurface(player: player, fill: false) { _ in }
+        PlayerLayerSurface(player: player, gravity: .resizeAspect) { _ in }
             .aspectRatio(16/9, contentMode: .fit)
             .overlay(alignment: .bottomLeading) {
                 Label(item.name, systemImage: audible ? "speaker.wave.2" : "speaker.slash")
