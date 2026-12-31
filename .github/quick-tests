@@ -1,13 +1,1 @@
 # Устройство и тест для quick.yml, по одному в строке. Пусто — только сборка.
-iPad testPadSidebar
-iPad testChannelFavoritesOrderAndZapping
-iPhone testAddCheckSaveChannelsPlayback
-iPhone testProfileAndSearch
-iPhone testRemoteAndThemes
-iPhone testDirectNavigationAndFeaturedChannel
-iPhone testChannelPreviewAndSort
-iPhone testGuideAndSearchAfterDemo
-iPhone testLocalLibraryAndQueue
-iPhone testVLCTransportStream
-iPhone testLegacyTransportStream
-iPhone testVLCMatroska

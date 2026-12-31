@@ -418,7 +418,16 @@ final class SlyxUITests: XCTestCase {
     }
 
     /// Избранное стоит по категориям, а «вперёд» в плеере переходит в следующую категорию.
-    func testChannelFavoritesOrderAndZapping() {
+    func testChannelFavoritesOrderAndZapping() { checkFavorites(wide: false) }
+
+    /// На iPad ряды без подписей, категория — в заголовке.
+    func testPadFavorites() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        checkFavorites(wide: true)
+    }
+
+    private func checkFavorites(wide: Bool) {
         let app = XCUIApplication()
         app.launchArguments = ["-slyx-reset"]
         app.launch()
@@ -442,8 +451,9 @@ final class SlyxUITests: XCTestCase {
         app.buttons["vizo-favorites"].tap()
         XCTAssertTrue(channel("Демо спорт").waitForExistence(timeout: 10))
         attach(app, name: "vizo-favorites")
+        if wide { XCTAssertEqual(app.staticTexts["vizo-title"].label, "Избранное · Эфир") }
         let headings = app.descendants(matching: .any).matching(identifier: "favorite-heading").allElementsBoundByIndex.map(\.label)
-        XCTAssertEqual(headings.filter { !$0.isEmpty }, ["Эфир", "Спорт"])
+        XCTAssertEqual(headings.filter { !$0.isEmpty }, wide ? [] : ["Эфир", "Спорт"])
         channel("Демо эфир").tap()
         let title = app.staticTexts["player-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 12))

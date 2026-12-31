@@ -376,8 +376,9 @@ struct VizoChannels: View {
                 Text(name).font(Onest.title2B).foregroundStyle(store.palette.text).lineLimit(1).minimumScaleFactor(0.7).accessibilityIdentifier("vizo-title")
                 Text(String(channels.count)).font(Onest.headline).foregroundStyle(VizoStyle.cyan).accessibilityIdentifier("vizo-count")
                 Spacer(minLength: 0)
+                if width == .regular { wideActions }
             }.padding(.horizontal, 16)
-            actions
+            if width != .regular { actions }
             if searching {
                 TextField(store.t("search"), text: $query).font(Onest.body).padding(13).glass(18).padding(.horizontal, 16).accessibilityIdentifier("live-search")
             }
@@ -407,6 +408,24 @@ struct VizoChannels: View {
                 action("arrow.triangle.2.circlepath", "refresh", "sync") { Task { await store.refreshActive() } }.disabled(store.loading)
             }.buttonStyle(.plain).padding(.horizontal, 16)
         }.fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// На широком экране те же кнопки стоят значками справа от заголовка.
+    private var wideActions: some View {
+        HStack(spacing: 10) {
+            glyph("magnifyingglass", "vizo_search", "search", searching) { searching.toggle(); if !searching { query = "" } }
+            glyph("line.3.horizontal.decrease", "vizo_order", "order") { sorting = true }
+            glyph(view == "list" ? "list.bullet" : "square.grid.2x2", "shell_channels_view", "view") { view = Self.next(view) }
+            glyph("clock.arrow.circlepath", "vizo_only_archive", "archive-only", archiveOnly) { archiveOnly.toggle() }
+            glyph("calendar", "vizo_guide", "guide") { openGuide() }
+            glyph("arrow.triangle.2.circlepath", "refresh", "sync") { Task { await store.refreshActive() } }.disabled(store.loading)
+        }
+    }
+
+    private func glyph(_ symbol: String, _ title: String, _ id: String, _ active: Bool = false, run: @escaping () -> Void) -> some View {
+        Button(action: run) { GlassIcon(symbol: symbol).overlay(Circle().stroke(active ? VizoStyle.cyan : .clear, lineWidth: 2)) }
+            .buttonStyle(.plain).hoverEffect(.lift).accessibilityLabel(store.t(title)).accessibilityIdentifier("vizo-" + id)
+            .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func action(_ symbol: String, _ title: String, _ id: String, _ active: Bool = false, run: @escaping () -> Void) -> some View {
