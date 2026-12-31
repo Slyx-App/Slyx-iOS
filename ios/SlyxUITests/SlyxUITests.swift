@@ -255,7 +255,9 @@ final class SlyxUITests: XCTestCase {
         pin.typeText(temporary)
         attach(app, name: "profile-new")
         reveal(app.buttons["add-profile"], in: app).tap()
-        app.buttons.matching(NSPredicate(format: "label == 'Test'")).firstMatch.tap()
+        let made = app.buttons.matching(NSPredicate(format: "label == 'Test'")).firstMatch
+        XCTAssertTrue(made.waitForExistence(timeout: 10))
+        made.tap()
         let field = app.alerts.secureTextFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 6))
         field.tap()

@@ -161,8 +161,9 @@ struct CoverageView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden).background(CanvasBackground())
         .searchable(text: $query)
-        .navigationTitle(store.t("guideCoverage"))
+        .navigationTitle(store.t("guideCoverage")).navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(item: $editing, onDismiss: { store.clearVerification() }) { source in SourceEditor(source: source) { editing = nil }.environmentObject(store) }
         .task(id: store.guideRevision) {
             let channels = store.visibleChannels()
@@ -205,6 +206,6 @@ struct WeekPlan: View {
                 }
             }.onDelete { store.weekSlots.remove(atOffsets: $0) }
             Text(store.t("refreshForeground")).font(Onest.footnote)
-        }.navigationTitle(store.t("guideWeek"))
+        }.scrollContentBackground(.hidden).background(CanvasBackground()).navigationTitle(store.t("guideWeek"))
     }
 }

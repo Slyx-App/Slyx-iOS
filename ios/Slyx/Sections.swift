@@ -132,7 +132,7 @@ struct MultiScreen: View {
                     Label(ch.name, systemImage: active ? "checkmark.circle.fill" : "plus.circle")
                 }.disabled(!active && selected.count >= 4)
             }.scrollContentBackground(.hidden)
-        }.navigationTitle(store.t("multi")).background(CanvasBackground())
+        }.scrollContentBackground(.hidden).navigationTitle(store.t("multi")).background(CanvasBackground())
         .task(id: [store.index.identity.uuidString] + store.lockedGroups) {
             let index = store.index
             let blocked = Set(store.lockedGroups), closed = store.hasPin

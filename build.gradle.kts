@@ -42,6 +42,10 @@ subprojects {
             sourceSets.getByName("iosX64Main").dependsOn(iosMain)
         }
     }
+    // Общие тесты идут и на JVM, и на iOS: там другой Regex и другие ошибки.
+    if (project.name == "shared") {
+        extensions.configure<KotlinMultiplatformExtension> { sourceSets.getByName("commonTest").dependencies { implementation(kotlin("test")) } }
+    }
     tasks.withType<Test>().configureEach {
         useJUnit()
         testLogging { events("failed", "skipped") }

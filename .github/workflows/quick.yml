@@ -42,7 +42,7 @@ jobs:
           tar -xJf /tmp/MobileVLCKit.tar.xz -C /tmp
           mv /tmp/MobileVLCKit-binary/MobileVLCKit.xcframework ios/Vendor/
       - name: Ядро для симулятора
-        run: ./gradlew :shared:linkDebugFrameworkIosX64 --console=plain -q
+        run: ./gradlew :shared:linkDebugFrameworkIosX64 :shared:iosX64Test --console=plain -q
       # Кэш сохраняется сразу: сборка приложения может упасть, а скачанное ещё пригодится.
       - uses: actions/cache/save@v4
         if: steps.kmp.outputs.cache-hit != 'true'
@@ -71,12 +71,15 @@ jobs:
             args=()
             while read -r device method; do [ "$device" = "$kind" ] && args+=("-only-testing:SlyxUITests/SlyxUITests/$method"); done < /tmp/tests
             [ "${#args[@]}" -gt 0 ] || continue
+            xcrun simctl shutdown all || true
             sim=$(KIND=$kind python3 -c 'import json,os,subprocess
           devices = json.loads(subprocess.check_output(["xcrun","simctl","list","devices","available","-j"]))["devices"]
           print(next(d["udid"] for key, group in devices.items() if "iOS" in key for d in group if d["name"].startswith(os.environ["KIND"]) and d["isAvailable"]))')
             xcrun simctl bootstatus "$sim" -b > /dev/null
+            xcrun simctl list devices | grep "$sim"
             xcodebuild test-without-building -xctestrun "$plan" -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -resultBundlePath "$kind.xcresult" "${args[@]}" > "$kind.log" 2>&1 || failed=1
             grep -E 'error:|Test Case .*(passed|failed)|Executed|Fatal|crash' "$kind.log" | sort -u | head -80
+            grep -A12 'Unable to find a device' "$kind.log" || true
             # Отчёт о падении: причина и верх стека.
             python3 - <<'PY'
           import glob, json, os

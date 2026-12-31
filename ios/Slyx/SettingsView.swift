@@ -45,7 +45,7 @@ struct SettingsView: View {
             ScrollView {
                 VStack(spacing: 12) {
                     if store.mode == "lite" {
-                        Picker(store.t("full"), selection: $store.mode) {
+                        Picker(store.t("appMode"), selection: $store.mode) {
                             Text(store.t("full")).tag("full")
                             Text(store.t("lite")).tag("lite")
                         }.pickerStyle(.segmented).padding(10).glass().accessibilityIdentifier("lite-mode")
@@ -125,7 +125,7 @@ struct SettingsView: View {
                 Group {
                 switch key {
                 case "quick":
-                    Picker(store.t("full"), selection: $store.mode) {
+                    Picker(store.t("appMode"), selection: $store.mode) {
                         Text(store.t("full")).tag("full")
                         Text(store.t("lite")).tag("lite")
                     }.pickerStyle(.segmented).accessibilityIdentifier("quick-mode")
@@ -153,7 +153,7 @@ struct SettingsView: View {
                 case "start": startPage
                 default: EmptyView()
                 }
-                }.listRowBackground(GlassSurface(radius: 15).padding(.vertical,2)).listRowSeparator(.hidden)
+                }.font(Onest.body).listRowBackground(GlassSurface(radius: 15).padding(.vertical,2)).listRowSeparator(.hidden)
             }
             .scrollContentBackground(.hidden)
             .background(CanvasBackground())
@@ -229,7 +229,7 @@ struct SettingsView: View {
             }
             if store.shell == "vizo" { Toggle(store.t("vizoRows"), isOn: $rows) }
             else { Toggle(store.t("tile"), isOn: $tiles) }
-            Picker(store.t("full"), selection: $store.mode) {
+            Picker(store.t("appMode"), selection: $store.mode) {
                 Text(store.t("full")).tag("full")
                 Text(store.t("lite")).tag("lite")
             }.accessibilityIdentifier("settings-mode")
@@ -247,7 +247,16 @@ struct SettingsView: View {
         }.padding(.vertical, 4)
     }
 
-    private func days(_ count: Int) -> String { store.t("days") + ": " + String(count) }
+    /// «7 дней» с верным окончанием на языке приложения.
+    private func days(_ count: Int) -> String {
+        let format = DateComponentsFormatter()
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = L10n.locale
+        format.calendar = calendar
+        format.unitsStyle = .full
+        format.allowedUnits = [.day]
+        return format.string(from: DateComponents(day: count)) ?? String(count)
+    }
 
     @ViewBuilder private var guidePage: some View {
         Section(store.t("library_guide_update")) {

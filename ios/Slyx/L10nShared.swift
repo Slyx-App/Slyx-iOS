@@ -207,6 +207,7 @@ extension L10n {
             "openPlaylist": "Открыть",
             "expires": "Подписка до %@",
             "ios_hour_hint": "Выберите час, когда никто не смотрит. Обновление начнётся, когда приложение открыто.",
+            "appMode": "Режим",
             "newFeatures2": "Свой экран VIZO с категориями. Избранное по категориям, плеер листает его целиком. У каждого гостя свой плейлист. Автоматический таймер сна. Прошлая программа до 14 дней. У каждого плейлиста своё расписание и выбор, что загружать.",
         ],
         "en": [
@@ -412,6 +413,7 @@ extension L10n {
             "openPlaylist": "Open",
             "expires": "Subscription until %@",
             "ios_hour_hint": "Pick an hour when nobody is watching. The update starts while the app is open.",
+            "appMode": "Mode",
             "newFeatures2": "VIZO has its own home with categories. Favourites are grouped by category and the player walks through all of them. Every guest has an own playlist. Automatic sleep timer. Past guide up to 14 days. Every playlist has its own schedule and choice of what to load.",
         ],
         "de": [
@@ -617,6 +619,7 @@ extension L10n {
             "openPlaylist": "Öffnen",
             "expires": "Abo bis %@",
             "ios_hour_hint": "Wählen Sie eine Stunde, in der niemand schaut. Das Update startet, wenn die App geöffnet ist.",
+            "appMode": "Modus",
             "newFeatures2": "VIZO hat einen eigenen Startbildschirm mit Kategorien. Favoriten sind nach Kategorien geordnet, der Player blättert durch alle. Jeder Gast hat eine eigene Playlist. Automatischer Sleeptimer. Vergangenes Programm bis 14 Tage. Jede Playlist hat eigenen Zeitplan und Auswahl.",
         ],
         "uk": [
@@ -822,6 +825,7 @@ extension L10n {
             "openPlaylist": "Відкрити",
             "expires": "Підписка до %@",
             "ios_hour_hint": "Оберіть годину, коли ніхто не дивиться. Оновлення почнеться, коли застосунок відкрито.",
+            "appMode": "Режим",
             "newFeatures2": "Власний екран VIZO з категоріями. Обране за категоріями, плеєр гортає його повністю. У кожного гостя свій плейлист. Автоматичний таймер сну. Минула програма до 14 днів. У кожного плейлиста свій розклад і вибір, що завантажувати.",
         ],
     ]
