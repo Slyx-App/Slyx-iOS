@@ -208,10 +208,12 @@ extension AppStore {
     private func loadSource(_ source: SourceRecord, first: Bool) async throws -> ParsedPlaylist {
         let prefix = source.prefix
         // «Позже» пропускаем только при добавлении, «выключено» — всегда.
-        let skip = [("live", source.loadLive), ("movies", source.loadMovies), ("series", source.loadSeries)]
-            .filter { $0.1 == "off" || (first && $0.1 == "later") }.map(\.0)
+        let modes: [(String, String?)] = [("live", source.loadLive), ("movies", source.loadMovies), ("series", source.loadSeries)]
+        var skip = [String]()
+        for (part, mode) in modes where mode == "off" || (first && mode == "later") { skip.append(part) }
+        let skipped = skip
         if source.kind != "m3u" {
-            let answer = try await SlyxBridge.shared.catalog(config: providerConfig(source), skip: skip.joined(separator: ","))
+            let answer = try await SlyxBridge.shared.catalog(config: providerConfig(source), skip: skipped.joined(separator: ","))
             return try await Task.detached { try PlaylistParser.convert(answer, prefix: prefix) }.value
         }
         let file: URL, temporary: Bool
@@ -221,9 +223,9 @@ extension AppStore {
         return try await Task.detached {
             defer { if temporary { try? FileManager.default.removeItem(at: file) } }
             var result = try PlaylistParser.convert(SlyxBridge.shared.playlist(path: file.path), prefix: prefix)
-            if skip.contains("live") { result.channels = [] }
-            if skip.contains("movies") { result.movies.removeAll { !$0.series } }
-            if skip.contains("series") { result.movies.removeAll(where: \.series); result.episodes = [:] }
+            if skipped.contains("live") { result.channels = [] }
+            if skipped.contains("movies") { result.movies.removeAll { !$0.series } }
+            if skipped.contains("series") { result.movies.removeAll(where: \.series); result.episodes = [:] }
             return result
         }.value
     }
@@ -326,7 +328,10 @@ extension AppStore {
                 && (source.id == activeSourceID || (!launch && UserDefaults.standard.bool(forKey: "opened." + source.id)))
         }
         for source in opened where due(source, now: now, launch: launch) {
-            guard !wifiOnly || (await Self.onWiFi()) else { refreshStatus = t("awaitWifi"); return }
+            if wifiOnly {
+                let allowed = await Self.onWiFi()
+                guard allowed else { refreshStatus = t("awaitWifi"); return }
+            }
             // Не чаще раза в час, если источник не отвечает.
             let tried = UserDefaults.standard.double(forKey: "tried." + source.id)
             guard now.timeIntervalSince1970 - tried > 3600 else { continue }
