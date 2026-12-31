@@ -334,6 +334,15 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(app.buttons["guide-prev"].waitForExistence(timeout: 10))
     }
 
+    /// Симулятор с видео в альбомном виде отвечает по многу секунд: спрашиваем редко, чтобы не мешать ему.
+    private func settles(_ ready: () -> Bool) -> Bool {
+        for _ in 0..<15 {
+            Thread.sleep(forTimeInterval: 4)
+            if ready() { return true }
+        }
+        return false
+    }
+
     /// Листает экран, пока нужное не станет доступно касанию.
     @discardableResult private func reveal(_ element: XCUIElement, in app: XCUIApplication) -> XCUIElement {
         for _ in 0..<7 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
@@ -646,11 +655,9 @@ final class SlyxUITests: XCTestCase {
         let original = title.label
         XCTAssertFalse(original.isEmpty)
         app.buttons["player-next"].tap()
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label != %@ AND label != ''", original), object: title)
-        XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 25), .completed)
+        XCTAssertTrue(settles { title.exists && !title.label.isEmpty && title.label != original })
         app.buttons["player-prev"].tap()
-        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label == %@", original), object: title)
-        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 25), .completed)
+        XCTAssertTrue(settles { title.exists && title.label == original })
         XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
     }
 
