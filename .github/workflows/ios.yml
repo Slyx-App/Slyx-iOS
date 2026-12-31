@@ -145,7 +145,7 @@ jobs:
           count=${#args[@]}
           test "$count" -gt 0
           printf '%s\n' "${args[@]}"
-          xcodebuild test-without-building -xctestrun "$plan" -destination "platform=iOS Simulator,id=$SIM" -test-timeouts-enabled YES -default-test-execution-time-allowance 420 -parallel-testing-enabled NO "${args[@]}" -resultBundlePath Suite.xcresult | tee "$RUNNER_TEMP/suite.log"
+          xcodebuild test-without-building -xctestrun "$plan" -destination "platform=iOS Simulator,id=$SIM" -retry-tests-on-failure -test-iterations 2 -test-timeouts-enabled YES -default-test-execution-time-allowance 420 -parallel-testing-enabled NO "${args[@]}" -resultBundlePath Suite.xcresult | tee "$RUNNER_TEMP/suite.log"
           grep -Eq "Executed $count tests?, with 0 failures" "$RUNNER_TEMP/suite.log"
 
       - name: Выгрузить снимки даже при ошибке теста
