@@ -77,6 +77,15 @@ jobs:
             xcrun simctl bootstatus "$sim" -b > /dev/null
             xcodebuild test-without-building -xctestrun "$plan" -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -resultBundlePath "$kind.xcresult" "${args[@]}" > "$kind.log" 2>&1 || failed=1
             grep -E 'error:|Test Case .*(passed|failed)|Executed|Fatal|crash' "$kind.log" | sort -u | head -80
+            # Отчёт о падении: причина и верх стека.
+            python3 - <<'PY'
+          import glob, json, os
+          for path in glob.glob(os.path.expanduser("~/Library/Logs/DiagnosticReports/**/Slyx*.ips"), recursive=True):
+              body = json.loads(open(path).read().split("\n", 1)[1])
+              print("CRASH", body.get("exception"), body.get("asi"), body.get("termination"))
+              frames = body.get("lastExceptionBacktrace") or body["threads"][body.get("faultingThread", 0)]["frames"]
+              for f in frames[:28]: print("CRASH  ", f.get("symbol"), f.get("sourceFile"), f.get("sourceLine"))
+          PY
             xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "shots/$kind" || true
           done
           exit $failed

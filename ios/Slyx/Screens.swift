@@ -349,7 +349,7 @@ struct GuideView: View {
                 Button(store.t("liveNow")) { anchor = Date(); archive = false }.accessibilityIdentifier("guide-now")
                 Button(store.t("laterSlot")) { anchor.addTimeInterval(10800) }.accessibilityIdentifier("guide-next")
                 Spacer(minLength: 2)
-                Text(currentDate.formatted(.dateTime.day().month(.abbreviated))).font(Onest.caption)
+                Text(currentDate.formatted(.dateTime.day().month(.abbreviated).locale(L10n.locale))).font(Onest.caption)
             }.buttonStyle(GlassChip())
             if channels.isEmpty { Text(store.t("empty")) }
             guideGrid(channels, start: start)

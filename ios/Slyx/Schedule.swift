@@ -70,7 +70,7 @@ struct StationSchedule: View {
                 }
             } label: {
                 HStack(alignment: .top, spacing: 12) {
-                    Text(Date(timeIntervalSince1970: event.start).formatted(date: .omitted, time: .shortened)).font(Onest.subheadlineB.monospacedDigit())
+                    Text(Date(timeIntervalSince1970: event.start).shown(date: .omitted, time: .shortened)).font(Onest.subheadlineB.monospacedDigit())
                         .foregroundStyle(live ? VizoStyle.mint : store.palette.secondary).frame(width: 58, alignment: .leading)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(event.title).font(live ? Onest.headline : Onest.body)
@@ -110,7 +110,7 @@ struct StationSchedule: View {
                 guard try await center.requestAuthorization(options: [.alert, .sound]) else { notice = true; return }
                 let message = UNMutableNotificationContent()
                 message.title = channel.name
-                message.body = Date(timeIntervalSince1970: event.start).formatted(date: .omitted, time: .shortened) + " · " + event.title
+                message.body = Date(timeIntervalSince1970: event.start).shown(date: .omitted, time: .shortened) + " · " + event.title
                 message.sound = .default
                 message.userInfo = ["channel": channel.id, "profile": store.currentProfile?.id ?? ""]
                 let seconds = max(2, event.start - Double(remindBefore) * 60 - Date().timeIntervalSince1970)

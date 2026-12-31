@@ -7,6 +7,8 @@ enum L10n {
     }
 
     static let languages = ["ru", "en", "de", "uk"]
+    /// Язык дат и времени — как в приложении, а не как в телефоне.
+    static var locale = Locale(identifier: "ru")
 
     private static let table: [String: [String: String]] = [
         "ru": ru, "en": en, "de": de, "uk": uk,
@@ -827,4 +829,10 @@ enum L10n {
         "import": "Завантажити джерела з файлу", "log": "Журнал помилок", "local": "На пристрої",
         "next": "Наступна серія", "watched": "Переглянуто", "days": "Скільки днів зберігати", "model": "Модель приставки",
     ]
+}
+
+extension Date {
+    func shown(date: Date.FormatStyle.DateStyle, time: Date.FormatStyle.TimeStyle) -> String {
+        formatted(Date.FormatStyle(date: date, time: time, locale: L10n.locale))
+    }
 }

@@ -14,7 +14,7 @@ final class AppStore: ObservableObject {
     }
     @Published var profiles: [Profile] = []
     @Published var currentProfile: Profile?
-    @Published var language = "ru"
+    @Published var language = "ru" { didSet { L10n.locale = Locale(identifier: language) } }
     @Published var theme = "neon"
     @Published var appearance = "dark"
     /// Оболочка открытого профиля. Общая для остальных — [sharedShell].

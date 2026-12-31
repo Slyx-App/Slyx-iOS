@@ -72,11 +72,11 @@ object SlyxBridge {
         block()
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         CoreCatalog(error = code(e))
     }
 
-    private fun code(e: Exception): String = when (e) {
+    private fun code(e: Throwable): String = when (e) {
         is AuthException -> "auth"
         is HttpStatusException -> if (e.code == 401 || e.code == 403) "auth" else "http"
         is ProtocolException -> "format"
@@ -201,7 +201,7 @@ object SlyxBridge {
                 client.streamLink(request).url.ifBlank { "!format" }
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 "!" + code(e)
             }
         }
@@ -226,7 +226,7 @@ object SlyxBridge {
             ""
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             code(e)
         }
     }
@@ -321,7 +321,7 @@ object SlyxBridge {
         ""
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         code(e)
     }
 

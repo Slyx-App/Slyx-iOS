@@ -56,7 +56,7 @@ struct SourcesView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(source.name).font(Onest.headline).lineLimit(2)
                         if let time = source.updatedAt { Text(store.t("library_last_refresh", Self.stamp(time))).font(Onest.caption).foregroundStyle(store.palette.secondary) }
-                        if let time = source.expiresAt { Text(store.t("expires", Date(timeIntervalSince1970: time).formatted(date: .numeric, time: .omitted))).font(Onest.caption).foregroundStyle(store.palette.secondary) }
+                        if let time = source.expiresAt { Text(store.t("expires", Date(timeIntervalSince1970: time).shown(date: .numeric, time: .omitted))).font(Onest.caption).foregroundStyle(store.palette.secondary) }
                         if source.shared { Label(store.t("everyone"), systemImage: "person.2").font(Onest.caption).foregroundStyle(VizoStyle.mint) }
                     }
                     Spacer()
@@ -88,7 +88,7 @@ struct SourcesView: View {
             .buttonStyle(.plain).accessibilityLabel(label).accessibilityIdentifier(id)
     }
 
-    static func stamp(_ time: Double) -> String { Date(timeIntervalSince1970: time).formatted(date: .numeric, time: .shortened) }
+    static func stamp(_ time: Double) -> String { Date(timeIntervalSince1970: time).shown(date: .numeric, time: .shortened) }
 }
 
 /// Добавить или изменить плейлист. Ссылка — первой, всё остальное ниже.
@@ -548,7 +548,7 @@ struct ProfileEditor: View {
 
     private func disc(_ code: Int, _ active: Bool, _ label: String, choose: @escaping () -> Void) -> some View {
         Button(action: choose) {
-            ProfileAvatar(profile: nil, size: 44, color: code, letter: name).padding(5).overlay(Circle().stroke(active ? VizoStyle.cyan : .clear, lineWidth: 2))
+            ProfileAvatar(profile: nil, size: 40, color: code, letter: name).padding(5).overlay(Circle().stroke(active ? VizoStyle.cyan : .clear, lineWidth: 2))
         }.buttonStyle(.plain).accessibilityLabel(label).accessibilityAddTraits(active ? .isSelected : [])
     }
 

@@ -135,6 +135,7 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(channel.waitForExistence(timeout: 15))
         attach(app, name: "live")
         app.buttons["live-schedule"].tap()
+        _ = app.staticTexts["schedule-day"].waitForExistence(timeout: 10)
         attach(app, name: "schedule")
         app.buttons["schedule-close"].tap()
         XCTAssertTrue(app.buttons["live-category"].waitForExistence(timeout: 8))

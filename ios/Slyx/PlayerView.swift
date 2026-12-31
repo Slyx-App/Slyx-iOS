@@ -199,8 +199,8 @@ struct PlayerView: View {
 
     private var programmeTime: String {
         guard isLive, let station = store.playing, let event = store.currentProgramme(station.id) else { return clock }
-        let start = Date(timeIntervalSince1970: event.start).formatted(date: .omitted, time: .shortened)
-        let end = Date(timeIntervalSince1970: event.stop).formatted(date: .omitted, time: .shortened)
+        let start = Date(timeIntervalSince1970: event.start).shown(date: .omitted, time: .shortened)
+        let end = Date(timeIntervalSince1970: event.stop).shown(date: .omitted, time: .shortened)
         return start + " – " + end
     }
 
@@ -217,7 +217,7 @@ struct PlayerView: View {
                     Text(isLive ? (store.playing.flatMap { store.currentProgramme($0.id)?.title } ?? title) : title).font(Onest.title3B).foregroundStyle(.white).lineLimit(1)
                     Text([programmeTime, track, sleepLabel, note].filter { !$0.isEmpty }.joined(separator: " · ")).font(Onest.caption2).foregroundStyle(.white.opacity(0.75)).lineLimit(2).accessibilityIdentifier("player-line")
                     if isLive, let next = store.playing.flatMap({ store.nextProgramme($0.id) }) {
-                        Text(store.t("vizo_next") + " · " + Date(timeIntervalSince1970: next.start).formatted(date: .omitted, time: .shortened) + " " + next.title)
+                        Text(store.t("vizo_next") + " · " + Date(timeIntervalSince1970: next.start).shown(date: .omitted, time: .shortened) + " " + next.title)
                             .font(Onest.caption2).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                     }
                 }
@@ -464,7 +464,7 @@ struct PlayerView: View {
                 else { status = store.t("failed") }
             }
         }
-        clock = Date().formatted(date: .omitted,time: .shortened)
+        clock = Date().shown(date: .omitted,time: .shortened)
         if !isLive, !useVlc, let item = player.currentItem, item.duration.seconds.isFinite, item.duration.seconds > 0 {
             progress = min(1, max(0, player.currentTime().seconds / item.duration.seconds))
         } else if isLive {

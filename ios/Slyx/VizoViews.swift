@@ -172,7 +172,7 @@ struct VizoHome: View {
             Group {
                 if store.loading { Text(store.t("vizo_refreshing")) }
                 else if store.guideLoading { Text(store.t("library_stage_guide")) }
-                else if let time = store.activeSource?.updatedAt { Text(store.t("updated_at", Date(timeIntervalSince1970: time).formatted(date: .numeric, time: .shortened))) }
+                else if let time = store.activeSource?.updatedAt { Text(store.t("updated_at", Date(timeIntervalSince1970: time).shown(date: .numeric, time: .shortened))) }
             }
             .font(Onest.footnote).foregroundStyle(store.palette.secondary).lineLimit(1).minimumScaleFactor(0.8).accessibilityIdentifier("vizo-updated")
             Spacer(minLength: 0)
