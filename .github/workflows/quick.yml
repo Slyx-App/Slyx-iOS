@@ -72,6 +72,11 @@ jobs:
               pid=$(pgrep -x Slyx | tail -1); [ -n "$pid" ] || { hot=0; continue; }
               cpu=$(ps -o %cpu= -p "$pid" | cut -d. -f1 | tr -d ' ')
               if [ "${cpu:-0}" -gt 85 ]; then hot=$((hot + 1)); else hot=0; fi
+              # Пока идёт тест поворота, снимаем стек главного потока каждые ~20 секунд и без нагрузки: зависание бывает и на ожидании.
+              if grep -q 'SAMPLE' .github/quick-tests; then
+                sleep 10; echo "SAMPLE $(date +%T) cpu=$cpu" >> hot.log
+                sample "$pid" 1 -mayDie 2>/dev/null | awk '/Call graph/{on=1} on&&/Thread_/{n++} n>1{exit} on' | tail -n 40 | cut -c1-230 >> hot.log
+              fi
               if [ "$hot" = 3 ]; then echo "HOT $(date +%T) cpu=$cpu" >> hot.log; sample "$pid" 2 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -90 | cut -c1-210 >> hot.log; fi
             done ) & watcher=$!
           for kind in iPhone iPad; do
@@ -105,7 +110,7 @@ jobs:
             xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "shots/$kind" || true
           done
           kill $watcher || true
-          head -200 hot.log 2>/dev/null || true
+          head -900 hot.log 2>/dev/null || true
           exit $failed
       - name: Снимки в ветку ci-shots
         if: always()

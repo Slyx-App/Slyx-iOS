@@ -334,6 +334,22 @@ final class SlyxUITests: XCTestCase {
         XCTAssertTrue(app.buttons["guide-prev"].waitForExistence(timeout: 10))
     }
 
+    /// Поворот без превью: канал открыт из списка.
+    func testChannelRotation() {
+        let app = startDemo()
+        app.buttons["tab-live"].tap()
+        let channel = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'live-' AND identifier CONTAINS '|'")).firstMatch
+        XCTAssertTrue(channel.waitForExistence(timeout: 10))
+        channel.tap()
+        XCTAssertTrue(app.staticTexts["video-ready-AVPlayer"].waitForExistence(timeout: 35))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let title = app.staticTexts["player-title"]
+        let original = title.label
+        app.buttons["player-next"].tap()
+        XCTAssertTrue(settles { title.exists && !title.label.isEmpty && title.label != original })
+    }
+
     /// Симулятор с видео в альбомном виде отвечает по многу секунд: спрашиваем редко, чтобы не мешать ему.
     private func settles(_ ready: () -> Bool) -> Bool {
         for _ in 0..<15 {

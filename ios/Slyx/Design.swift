@@ -172,7 +172,8 @@ struct OnAirPreview: View {
         Button { if let playPreview { playPreview() } else { store.openChannel(channel) } } label: {
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(colors: [.black, .teal.opacity(0.26), .black], startPoint: .topLeading, endPoint: .bottomTrailing)
-                if store.canPreview(channel) {
+                // Пока открыт плеер, превью под ним отпускает видео: один поток не рисуется в двух местах.
+                if store.playing == nil && store.canPreview(channel) {
                     PlayerLayerSurface(player: store.previewPlayer, gravity: .resizeAspect) { _ in }
                         .allowsHitTesting(false)
                         .task(id: channel.id) { store.startPreview(channel) }
