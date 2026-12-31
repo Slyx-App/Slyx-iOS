@@ -543,6 +543,8 @@ struct ProfileEditor: View {
 
     private func secure(_ title: String, _ value: Binding<String>, _ id: String) -> some View {
         SecureField("", text: value, prompt: Text(store.t(title)).foregroundColor(store.palette.secondary)).font(Onest.body)
+            // PIN — не пароль от сайта: iPhone не должен предлагать его сохранить поверх экрана.
+            .textContentType(.oneTimeCode)
             .padding(.horizontal, 16).frame(minHeight: 54).glass(20).accessibilityLabel(store.t(title)).accessibilityIdentifier(id)
     }
 

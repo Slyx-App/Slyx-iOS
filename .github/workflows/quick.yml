@@ -77,7 +77,13 @@ jobs:
           print(next(d["udid"] for key, group in devices.items() if "iOS" in key for d in group if d["name"].startswith(os.environ["KIND"]) and d["isAvailable"]))')
             xcrun simctl bootstatus "$sim" -b > /dev/null
             xcrun simctl list devices | grep "$sim"
-            xcodebuild test-without-building -xctestrun "$plan" -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -resultBundlePath "$kind.xcresult" "${args[@]}" > "$kind.log" 2>&1 || failed=1
+            xcodebuild test-without-building -xctestrun "$plan" -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -resultBundlePath "$kind.xcresult" "${args[@]}" > "$kind.log" 2>&1 && bad=0 || bad=1
+            # Симулятор иногда не запускается с первого раза: ни один тест не начат — пробуем ещё раз.
+            if ! grep -q "Test Case" "$kind.log"; then
+              rm -rf "$kind.xcresult"
+              xcodebuild test-without-building -xctestrun "$plan" -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -resultBundlePath "$kind.xcresult" "${args[@]}" > "$kind.log" 2>&1 && bad=0 || bad=1
+            fi
+            [ "$bad" = 0 ] || failed=1
             grep -E 'error:|Test Case .*(passed|failed)|Executed|Fatal|crash' "$kind.log" | sort -u | head -80
             grep -A12 'Unable to find a device' "$kind.log" || true
             # Отчёт о падении: причина и верх стека.
