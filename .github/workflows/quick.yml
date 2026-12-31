@@ -67,6 +67,13 @@ jobs:
           grep -Ev '^(#|$)' .github/quick-tests > /tmp/tests || { echo "Только сборка"; exit 0; }
           plan=$(find TestBuild/Build/Products -name '*.xctestrun' -print -quit)
           failed=0
+          # Если приложение надолго занимает процессор, записываем, чем именно: так видно зависания.
+          ( hot=0; while sleep 8; do
+              pid=$(pgrep -x Slyx | tail -1); [ -n "$pid" ] || { hot=0; continue; }
+              cpu=$(ps -o %cpu= -p "$pid" | cut -d. -f1 | tr -d ' ')
+              if [ "${cpu:-0}" -gt 85 ]; then hot=$((hot + 1)); else hot=0; fi
+              if [ "$hot" = 3 ]; then echo "HOT $(date +%T) cpu=$cpu" >> hot.log; sample "$pid" 2 -mayDie 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -90 | cut -c1-210 >> hot.log; fi
+            done ) & watcher=$!
           for kind in iPhone iPad; do
             args=()
             while read -r device method; do [ "$device" = "$kind" ] && args+=("-only-testing:SlyxUITests/SlyxUITests/$method"); done < /tmp/tests
@@ -97,6 +104,8 @@ jobs:
           PY
             xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "shots/$kind" || true
           done
+          kill $watcher || true
+          head -200 hot.log 2>/dev/null || true
           exit $failed
       - name: Снимки в ветку ci-shots
         if: always()

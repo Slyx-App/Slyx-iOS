@@ -1,5 +1,4 @@
 # Устройство и тест для quick.yml, по одному в строке. Пусто — только сборка.
-iPhone testProfileAndSearch
 iPhone testChannelPreviewAndSort
-iPhone testAddPlaylistPathShowsEditor
-iPad testPadFavorites
+iPhone testProfileAndSearch
+iPhone testLanguageLabelsAndProfileEditor

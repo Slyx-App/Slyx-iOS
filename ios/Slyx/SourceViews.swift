@@ -512,17 +512,11 @@ struct ProfileEditor: View {
                 }
                 if !remove { secure(profile == nil ? "pin" : "pinNew", $replacement, "new-profile-pin") }
                 if invalid { Text(store.t("pinRejected")).font(Onest.footnote).foregroundStyle(.red) }
-                HStack(spacing: 12) {
-                    Button(store.t("save"), action: save).font(Onest.headline).foregroundStyle(.white).padding(.horizontal, 24).frame(minHeight: 48)
-                        .background(spectrum, in: Capsule()).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                        .accessibilityIdentifier(profile == nil ? "add-profile" : "profile-save")
-                    // Основной профиль не удаляется.
-                    if let profile, profile.id != Profile.home {
-                        Button(role: .destructive) { deleting = true } label: { Label(store.t("delete"), systemImage: "trash") }.buttonStyle(GlassChip()).accessibilityIdentifier("profile-delete")
-                    }
-                }.buttonStyle(.plain)
             }.padding(20)
         }
+        .scrollDismissesKeyboard(.interactively)
+        // Кнопки снизу поднимаются вместе с клавиатурой и не прячутся под неё.
+        .safeAreaInset(edge: .bottom) { actions }
         .foregroundStyle(store.palette.text)
         .background(CanvasBackground())
         .navigationTitle(store.t(profile == nil ? "profile_new" : "profile_edit")).navigationBarTitleDisplayMode(.inline)
@@ -539,6 +533,19 @@ struct ProfileEditor: View {
             color = (profile.color ?? 0) % 100
             glyph = (profile.color ?? 0) / 100
         }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 12) {
+            Button(store.t("save"), action: save).font(Onest.headline).foregroundStyle(.white).padding(.horizontal, 24).frame(minHeight: 48)
+                .background(spectrum, in: Capsule()).disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                .accessibilityIdentifier(profile == nil ? "add-profile" : "profile-save")
+            // Основной профиль не удаляется.
+            if let profile, profile.id != Profile.home {
+                Button(role: .destructive) { deleting = true } label: { Label(store.t("delete"), systemImage: "trash") }.buttonStyle(GlassChip()).accessibilityIdentifier("profile-delete")
+            }
+        }.buttonStyle(.plain)
+        .padding(.vertical, 9).frame(maxWidth: .infinity).background(.ultraThinMaterial)
     }
 
     private func secure(_ title: String, _ value: Binding<String>, _ id: String) -> some View {
