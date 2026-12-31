@@ -14,7 +14,7 @@ struct RemoteView: View {
         ScrollView {
             VStack(spacing: 18) {
                 if remote.phase == .ready {
-                    Text(remote.host).font(.headline).privacySensitive()
+                    Text(remote.host).font(Onest.headline).privacySensitive()
                     pad
                     HStack {
                         TextField(store.t("textInput"), text: $input).padding(13).glass(15)
@@ -62,7 +62,7 @@ struct RemoteView: View {
                     key(19,"chevron.up","up")
                     HStack {
                         key(21,"chevron.left","left")
-                        Button("OK") { remote.key(23) }.font(.title2.bold()).frame(width: 80,height: 80)
+                        Button("OK") { remote.key(23) }.font(Onest.title2B).frame(width: 80,height: 80)
                             .background(store.palette.live, in: Circle()).foregroundStyle(.black)
                         key(22,"chevron.right","right")
                     }
@@ -81,7 +81,7 @@ struct RemoteView: View {
 
     private func key(_ n: Int, _ icon: String, _ label: String) -> some View {
         Button { remote.key(n) } label: {
-            Image(systemName: icon).font(.title2).frame(width: 48, height: 48).foregroundStyle(store.palette.text)
+            Image(systemName: icon).font(Onest.title2).frame(width: 48, height: 48).foregroundStyle(store.palette.text)
         }.accessibilityLabel(store.t(label)).accessibilityIdentifier("remote-\(n)").hoverEffect()
     }
 }

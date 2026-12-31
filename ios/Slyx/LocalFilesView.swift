@@ -119,7 +119,7 @@ struct EqualizerPanel: View {
                     default: break
                     }
                 }
-                Text(store.t("soundBoost")).font(.footnote)
+                Text(store.t("soundBoost")).font(Onest.footnote)
                 slider("low", $bass)
                 slider("mid", $mid)
                 slider("high", $treble)
@@ -155,9 +155,9 @@ private struct ToneBand: View {
     var body: some View {
         let frequency = [60,170,310,600,1000,3000,6000,12000,14000,16000][index]
         HStack {
-            Text(String(frequency) + " Hz").font(.caption.monospacedDigit()).frame(width: 67)
+            Text(String(frequency) + " Hz").font(Onest.caption.monospacedDigit()).frame(width: 67)
             Slider(value: $gain,in: -12...12,step: 1).accessibilityLabel(String(frequency) + " Hz")
-            Text(String(Int(gain)) + " dB").font(.caption.monospacedDigit()).frame(width: 44)
+            Text(String(Int(gain)) + " dB").font(Onest.caption.monospacedDigit()).frame(width: 44)
         }
     }
 }

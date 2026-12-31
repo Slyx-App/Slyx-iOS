@@ -11,10 +11,13 @@ struct SettingsView: View {
     @AppStorage("engine") private var engine = "auto"
     @State private var currentPin = ""
     @State private var newPin = ""
-    @AppStorage("autoProfile") private var autoProfile = ""
+    @AppStorage("autoSleep") private var autoSleep = 0
+    @AppStorage("remindBefore") private var remindBefore = 0
+    @AppStorage("refreshLaunch") private var refreshLaunch = true
+    @AppStorage("stretchSd") private var stretchSd = false
+    @State private var clearing = false
     @AppStorage("noPreview") private var noPreview = false
     @AppStorage("archiveOffset") private var archiveOffset = 0
-    @AppStorage("guideOffset") private var guideOffset = 0
     @State private var importing = false
     @State private var importMessage = ""
     @State private var exportURL: URL?
@@ -49,17 +52,17 @@ struct SettingsView: View {
                     }
                     TextField(store.t("search"), text: $query).padding(14).glass().accessibilityIdentifier("settings-search")
                     if let profile = store.currentProfile {
-                        NavigationLink { page("start") } label: {
+                        NavigationLink { ProfileHub() } label: {
                             HStack {
-                                Text(String(profile.name.prefix(1))).font(.title2.bold()).frame(width: 50,height: 50).background(.teal.gradient, in: Circle())
+                                ProfileAvatar(profile: profile, size: 50)
                                 VStack(alignment: .leading) {
-                                    Text(store.profileLabel(profile)).font(.headline)
-                                    Text(store.t("profiles")).font(.caption)
+                                    Text(store.profileLabel(profile)).font(Onest.headline)
+                                    Text(store.t("profiles")).font(Onest.caption)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right")
                             }.padding(14).glass()
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(.plain).accessibilityIdentifier("settings-hub")
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: store.mode == "lite" ? 280 : 148), spacing: 10)], spacing: 12) {
                         ForEach(items.indices, id: \.self) { i in
@@ -73,7 +76,7 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Text(store.t("settings")).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                    Text(store.t("settings")).font(Onest.titleB).accessibilityAddTraits(.isHeader)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { dismiss() } label: { Image(systemName: "xmark").frame(width: 40,height: 40).glass(22) }
@@ -105,9 +108,9 @@ struct SettingsView: View {
             HStack(spacing: 9) {
                 Image(systemName: symbol).frame(width: 34,height: 34).foregroundStyle(.white)
                     .background(colors[index % colors.count].gradient, in: RoundedRectangle(cornerRadius: 10))
-                Text(store.t(key)).font(.subheadline.bold()).multilineTextAlignment(.leading)
+                Text(store.t(key)).font(Onest.subheadlineB).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if store.mode == "lite" { Image(systemName: "chevron.right").font(.caption) }
+                if store.mode == "lite" { Image(systemName: "chevron.right").font(Onest.caption) }
             }.padding(12).frame(maxWidth: .infinity, minHeight: store.mode == "lite" ? 52 : 74).glass()
         }.buttonStyle(.plain).accessibilityIdentifier("settings-" + key)
     }
@@ -126,6 +129,7 @@ struct SettingsView: View {
                         Text(store.t("full")).tag("full")
                         Text(store.t("lite")).tag("lite")
                     }.pickerStyle(.segmented).accessibilityIdentifier("quick-mode")
+                    launchOptions
                     settingSwitch("startLive", "play.rectangle.fill", .orange, $startLive)
                     settingSwitch("reduceMotion", "bolt.fill", .cyan, $reduceMotion)
                     settingSwitch("preview", "tv.fill", .indigo, Binding(get: { !noPreview }, set: { noPreview = !$0 }))
@@ -161,11 +165,11 @@ struct SettingsView: View {
     private func settingSwitch(_ key: String, _ symbol: String, _ color: Color, _ binding: Binding<Bool>) -> some View {
         Toggle(isOn: binding) {
             HStack(spacing: 12) {
-                Image(systemName: symbol).font(.subheadline).foregroundStyle(.white)
+                Image(systemName: symbol).font(Onest.subheadline).foregroundStyle(.white)
                     .frame(width: 32, height: 32).background(color.gradient, in: RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(store.t(key)).font(.subheadline.bold())
-                    Text(store.t(key + "Help")).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(store.t(key)).font(Onest.subheadlineB)
+                    Text(store.t(key + "Help")).font(Onest.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }.padding(.vertical, 8)
         }.tint(.cyan)
@@ -178,12 +182,14 @@ struct SettingsView: View {
                 Text("AVPlayer").tag("av")
                 Text("VLC").tag("vlc")
             }.accessibilityIdentifier("settings-engine")
-            if engine == "auto" { Text(store.t("autoEngineHelp")).font(.caption).foregroundStyle(.secondary) }
+            if engine == "auto" { Text(store.t("autoEngineHelp")).font(Onest.caption).foregroundStyle(.secondary) }
             settingSwitch("preview", "tv.fill", .indigo, Binding(get: { !noPreview }, set: { noPreview = !$0 })).accessibilityIdentifier("settings-preview")
             trackPreference("preferredAudio", $preferredAudio)
             trackPreference("preferredSubs", $preferredSubs)
             Stepper(store.t("reconnectCount") + " · " + String(reconnectCount), value: $reconnectCount, in: 0...6)
                 .accessibilityIdentifier("reconnect-count")
+            Text(store.t("x_retries_hint")).font(Onest.caption).foregroundStyle(store.palette.secondary)
+            Toggle(isOn: $stretchSd) { caption("x_stretch_sd", store.t("x_stretch_sd_hint")) }.tint(.cyan).accessibilityIdentifier("settings-stretch")
             EqualizerPanel()
         }
     }
@@ -211,28 +217,11 @@ struct SettingsView: View {
         }
     }
 
-    private func swatch(_ name: String) -> some View {
-        let color = Theme.palette(name: name, dark: true).accent
-        let paint = name == "neon" ? spectrum : LinearGradient(colors: [color.opacity(0.55), color], startPoint: .leading, endPoint: .trailing)
-        let active = store.theme == name
-        return Button { store.theme = name } label: {
-            VStack(spacing: 6) {
-                Capsule().fill(paint).frame(height: 27)
-                    .overlay { if active { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(.white) } }
-                Text(store.t(name)).font(.caption.bold()).foregroundStyle(store.palette.text)
-            }.padding(7).background(active ? Color.white.opacity(0.15) : Color.clear,in: RoundedRectangle(cornerRadius: 14))
-        }.buttonStyle(.plain).accessibilityIdentifier("theme-" + name)
-            .accessibilityAddTraits(active ? .isSelected : [])
-    }
-
     private var themePage: some View {
         Section(store.t("theme")) {
             LookSelector()
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 12) {
-                ForEach(["neon","globus","ruby","violet","ocean","gold"], id: \.self) { name in
-                    swatch(name)
-                }
-            }.padding(.vertical, 6)
+            ThemeSwatches().padding(.vertical, 6)
+            EachLook()
             Picker(store.t("appearance"), selection: $store.appearance) {
                 Text(store.t("dark")).tag("dark")
                 Text(store.t("light")).tag("light")
@@ -247,25 +236,27 @@ struct SettingsView: View {
         }
     }
 
-    private var guidePage: some View {
-        Section(store.t("guide")) {
-            NavigationLink(store.t("guideCoverage")) { CoverageView() }.accessibilityIdentifier("guide-coverage")
+    private func shiftLabel(_ minutes: Int) -> String {
+        minutes == 0 ? store.t("shift_none") : (minutes > 0 ? "+" : "−") + String(format: "%d:%02d", abs(minutes) / 60, abs(minutes) % 60)
+    }
+
+    private func choice<Value: Hashable>(_ title: String, _ value: Binding<Value>, _ options: [(Value, String)], hint: String = "", id: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Picker(store.t(title), selection: value) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }.accessibilityIdentifier(id)
+            if !hint.isEmpty { Text(hint).font(Onest.caption).foregroundStyle(store.palette.secondary).fixedSize(horizontal: false, vertical: true) }
+        }.padding(.vertical, 4)
+    }
+
+    private func days(_ count: Int) -> String { store.t("days") + ": " + String(count) }
+
+    @ViewBuilder private var guidePage: some View {
+        Section(store.t("library_guide_update")) {
             Picker(store.t("guideMode"), selection: $store.refreshMode) {
                 Text(store.t("guideManual")).tag("manual")
                 Text(store.t("guideDaily")).tag("daily")
                 Text(store.t("guideInterval")).tag("interval")
                 Text(store.t("guideWeek")).tag("weekly")
             }.accessibilityIdentifier("guide-mode")
-            HStack(spacing: 12) {
-                Image(systemName: "wifi").foregroundStyle(.white)
-                    .frame(width: 32, height: 32).background(.blue.gradient, in: RoundedRectangle(cornerRadius: 10))
-                    .accessibilityHidden(true)
-                Text(store.t("wifi")).font(.subheadline.bold()).accessibilityHidden(true)
-                Spacer(minLength: 4)
-                Toggle(store.t("wifi"), isOn: $store.wifiOnly)
-                    .labelsHidden().accessibilityLabel(store.t("wifi"))
-                    .accessibilityIdentifier("settings-wifi")
-            }.padding(.vertical, 6)
             if store.refreshMode == "weekly" { NavigationLink(store.t("guideWeek")) { WeekPlan() } }
             if store.refreshMode == "daily" {
                 DatePicker(store.t("guideDaily"), selection: Binding(get: {
@@ -275,18 +266,56 @@ struct SettingsView: View {
                     store.refreshMinute = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
                 }), displayedComponents: .hourAndMinute)
             }
-            Stepper(store.t("guideShift") + " · " + String(guideOffset), value: $guideOffset, in: -720...720, step: 15)
-            Stepper(store.t("archiveShift") + " · " + String(archiveOffset), value: $archiveOffset, in: -720...720, step: 15)
-            Button(store.t("refreshAll")) { Task { await store.refreshEnabled() } }.disabled(store.loading)
-            if let progress = store.refreshProgress { ProgressView(value: progress) } else if store.loading { ProgressView() }
-            if !store.refreshStatus.isEmpty { Text(store.refreshStatus).font(.footnote) }
-            Button(store.t("guideClear"), role: .destructive) { store.clearGuide() }.disabled(store.programmes.isEmpty)
-            Stepper("\(store.t("days")): \(store.keepDays)", value: $store.keepDays, in: 1...14)
-                .accessibilityIdentifier("settings-days")
-            Stepper(store.t("hours") + " · " + String(store.refreshHours), value: $store.refreshHours, in: 1...72)
-                .accessibilityIdentifier("settings-refresh-hours")
-            Text(store.t("refreshForeground")).font(.footnote)
+            if store.refreshMode == "interval" {
+                choice("x_guide_period", $store.refreshHours, Array(Set([6, 12, 24, 48, 72, 168, store.refreshHours])).sorted().map { ($0, store.t("library_every_hours", String($0))) }, id: "settings-refresh-hours")
+                choice("guide_hour", $store.guideHour, (-1..<24).map { ($0, $0 < 0 ? store.t("guide_hour_any") : String(format: "%02d:00", $0)) }, hint: store.t("ios_hour_hint"), id: "settings-guide-hour")
+            }
+            Toggle(isOn: $refreshLaunch) { caption("refresh_launch", store.t("refresh_launch_hint")) }.tint(.cyan).accessibilityIdentifier("settings-refresh-launch")
+            Toggle(store.t("wifi"), isOn: $store.wifiOnly).tint(.cyan).accessibilityIdentifier("settings-wifi")
+            choice("guide_future", $store.futureDays, [1, 3, 7, 14].map { ($0, days($0)) }, hint: store.t("guide_future_hint"), id: "settings-future")
+            choice("x_guide_past", $store.keepDays, [0, 1, 3, 7, 14].map { ($0, $0 == 0 ? store.t("guide_past_all") : days($0)) }, hint: store.t("x_guide_past_hint"), id: "settings-days")
         }
+        Section(store.t("guide")) {
+            if let source = store.activeSource {
+                choice("guide_shift", Binding(get: { store.guideShift(source.id) }, set: { store.setGuideShift(source.id, $0) }),
+                       stride(from: -720, through: 720, by: 30).map { ($0, shiftLabel($0)) }, hint: store.t("guide_shift_hint"), id: "settings-guide-shift")
+            }
+            choice("archive_shift", $archiveOffset, stride(from: -720, through: 720, by: 60).map { ($0, shiftLabel($0)) }, hint: store.t("archive_shift_hint"), id: "settings-archive-shift")
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(store.t("guide_size"))
+                    Spacer()
+                    Text(ByteCountFormatter.string(fromByteCount: store.guideSize, countStyle: .file)).foregroundStyle(VizoStyle.mint)
+                }
+                Text(store.t("guide_size_hint", String(store.guideCount))).font(Onest.caption).foregroundStyle(store.palette.secondary)
+                if let time = store.activeSource?.guideUpdatedAt { Text(store.t("library_last_refresh", SourcesView.stamp(time))).font(Onest.caption).foregroundStyle(store.palette.secondary) }
+            }.accessibilityElement(children: .combine).accessibilityIdentifier("guide-size")
+            NavigationLink(store.t("guideCoverage")) { CoverageView() }.accessibilityIdentifier("guide-coverage")
+            Button(store.t("refreshAll")) { Task { await store.refreshEnabled() } }.disabled(store.loading).accessibilityIdentifier("refresh-all")
+            if let progress = store.refreshProgress { ProgressView(value: progress) } else if store.loading || store.guideLoading { ProgressView() }
+            if !store.refreshStatus.isEmpty { Text(store.refreshStatus).font(Onest.footnote) }
+            Button(store.t("x_guide_clear"), role: .destructive) { clearing = true }.disabled(store.guideCount == 0)
+            Text(store.t("refreshForeground")).font(Onest.footnote)
+        }
+        .confirmationDialog(store.t("x_guide_clear_question"), isPresented: $clearing, titleVisibility: .visible) {
+            Button(store.t("delete"), role: .destructive) { store.clearGuide() }
+        }
+        Section(store.t("remind_title")) {
+            choice("remind_before", $remindBefore, [0, 5, 10, 15, 30].map { ($0, $0 == 0 ? store.t("remind_start") : store.t("remind_minutes", String($0))) }, id: "settings-remind")
+        }
+    }
+
+    private func caption(_ title: String, _ hint: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(store.t(title))
+            Text(hint).font(Onest.caption).foregroundStyle(store.palette.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private var launchOptions: some View {
+        choice("launch_title", Binding(get: { store.launchMode }, set: { UserDefaults.standard.set($0, forKey: "launchMode"); store.objectWillChange.send() }),
+               [("ask", store.t("launch_ask")), ("source", store.t("launch_source")), ("channel", store.t("launch_channel"))], hint: store.t("launch_hint"), id: "launch-mode")
+        choice("auto_sleep", $autoSleep, AppStore.autoSleepChoices.map { ($0, $0 == 0 ? store.t("shell_off") : store.t("look_minutes", String($0))) }, hint: store.t("auto_sleep_hint"), id: "auto-sleep")
     }
 
     private var parentalPage: some View {
@@ -324,7 +353,7 @@ struct SettingsView: View {
 
     private var exportPage: some View {
         Section(store.t("export")) {
-            Text(store.t("credentials")).font(.footnote)
+            Text(store.t("credentials")).font(Onest.footnote)
             Button(store.t("export")) { exportSources() }.accessibilityIdentifier("settings-export")
             if let exportURL {
                 ShareLink(item: exportURL) { Text(store.t("export")) }
@@ -337,9 +366,13 @@ struct SettingsView: View {
 
     private var logPage: some View {
         Section(store.t("log")) {
-            if !store.log.isEmpty { ShareLink(item: store.log.joined(separator: "\n")) { Text(store.t("shareLog")) } }
+            if !store.log.isEmpty {
+                ShareLink(item: store.log.joined(separator: "\n")) { Text(store.t("shareLog")) }
+                Button(store.t("log_clear"), role: .destructive) { store.log = [] }
+                Text(store.t("log_masked")).font(Onest.caption).foregroundStyle(store.palette.secondary)
+            }
             if store.log.isEmpty { Text(store.t("empty")) }
-            ForEach(store.log, id: \.self) { Text($0).font(.footnote) }
+            ForEach(store.log, id: \.self) { Text($0).font(Onest.footnote) }
         }
     }
 
@@ -347,25 +380,18 @@ struct SettingsView: View {
         Section(store.t("about")) {
             Brand().frame(maxWidth: .infinity)
             Text("SlyX Player " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
-            DisclosureGroup(store.t("change")) { Text(store.t("newFeatures")) }
-            Text("MobileVLCKit 3.7.5 · LGPL 2.1").font(.footnote)
+            DisclosureGroup(store.t("change")) { Text(store.t("newFeatures2")) }
+            Text("MobileVLCKit 3.7.5 · LGPL 2.1").font(Onest.footnote)
         }
     }
 
     private var startPage: some View {
         Section(store.t("start")) {
-            if let profile = store.currentProfile, (profile.pin ?? "").isEmpty {
-                Toggle(store.t("profileAuto"), isOn: Binding(get: { autoProfile == profile.id }, set: { autoProfile = $0 ? profile.id : "" }))
-            }
-            if let profile = store.currentProfile, !profile.guest {
-                NavigationLink(store.t("profileEdit")) { ProfileEditor(profile: profile) }
-                    .accessibilityIdentifier("profile-edit")
-            }
+            launchOptions
+            NavigationLink(store.t("profile_own")) { ProfileHub() }.accessibilityIdentifier("profile-hub")
             HiddenProfiles()
             Button(store.t("profileChange")) {
-                store.pausePreview()
-                store.currentProfile = nil
-                store.channels = []; store.movies = []; store.recent = []
+                store.leaveProfile()
                 dismiss()
             }
             .accessibilityIdentifier("settings-profiles")
@@ -380,6 +406,24 @@ struct SettingsView: View {
     }
 }
 
+/// Своя тема у каждого профиля.
+private struct EachLook: View {
+    @EnvironmentObject var store: AppStore
+    var body: some View {
+        DisclosureGroup(store.t("set_each")) {
+            Text(store.t("set_each_about")).font(Onest.caption).foregroundStyle(store.palette.secondary)
+            ForEach(store.profiles.filter { !store.hiddenProfileIDs.contains($0.id) }) { profile in
+                Picker(selection: Binding(get: { store.ownLook(profile.id) ?? "" }, set: { store.setLook($0.isEmpty ? nil : $0, for: profile.id) })) {
+                    Text(store.t("set_shared")).tag("")
+                    Text(store.t("classic")).tag("classic")
+                    Text(store.t("look_vizo")).tag("vizo")
+                } label: { HStack { ProfileAvatar(profile: profile, size: 30); Text(store.profileLabel(profile)) } }
+                    .accessibilityIdentifier("look-of-" + profile.id)
+            }
+        }.accessibilityIdentifier("each-look")
+    }
+}
+
 private struct ChannelProtection: View {
     @EnvironmentObject var store: AppStore
     @State private var query = ""
@@ -389,7 +433,7 @@ private struct ChannelProtection: View {
     var body: some View {
         List(query.isEmpty ? store.channels : results) { item in
             VStack(alignment: .leading) {
-                Text(item.name).font(.headline)
+                Text(item.name).font(Onest.headline)
                 Toggle(store.t("hide"), isOn: Binding(get: { item.hidden }, set: {
                     store.setProtection(item, hidden: $0, locked: item.locked)
                 }))
@@ -424,34 +468,5 @@ private struct HiddenProfiles: View {
                 }))
             }
         }
-    }
-}
-
-private struct ProfileEditor: View {
-    @EnvironmentObject var store: AppStore
-    @Environment(\.dismiss) private var dismiss
-    let profile: Profile
-    @State private var name = ""
-    @State private var pin = ""
-    @State private var replacement = ""
-    @State private var remove = false
-    @State private var invalid = false
-
-    var body: some View {
-        Form {
-            TextField(store.t("name"), text: $name)
-            if !(profile.pin ?? "").isEmpty {
-                SecureField(store.t("currentPin"), text: $pin)
-                Toggle(store.t("pinRemove"), isOn: $remove)
-            }
-            if !remove { SecureField(store.t("pinNew"), text: $replacement) }
-            if invalid { Text(store.t("pinRejected")).foregroundStyle(.red) }
-            Button(store.t("save")) {
-                if store.editProfile(profile, current: pin, name: name, replacement: replacement, remove: remove) {
-                    dismiss()
-                } else { invalid = true; pin = "" }
-            }.accessibilityIdentifier("profile-save")
-        }.scrollContentBackground(.hidden).background(CanvasBackground()).onAppear { name = profile.name }
-        .navigationTitle(store.t("profileEdit"))
     }
 }

@@ -1,0 +1,86 @@
+# Быстрая проверка рабочих веток claude/**: собирается ли приложение и проходят ли выбранные тесты.
+# Полная проверка — ios.yml, она идёт на main. Снимки экранов кладутся в ветку ci-shots (только демо).
+name: Quick
+
+on:
+  push:
+    branches: ['claude/**']
+
+concurrency:
+  group: quick-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  quick:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.konan
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: kmp-${{ runner.arch }}-${{ hashFiles('gradle/**', '**/*.gradle.kts', 'gradle.properties') }}
+          restore-keys: kmp-${{ runner.arch }}-
+      - uses: actions/cache@v4
+        id: vlc
+        with:
+          path: ios/Vendor/MobileVLCKit.xcframework
+          key: vlc-3.7.5
+      - name: MobileVLCKit
+        if: steps.vlc.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ios/Vendor
+          curl -L --fail --retry 3 -o /tmp/MobileVLCKit.tar.xz \
+            https://artifacts.videolan.org/VLCKit/MobileVLCKit/MobileVLCKit-3.7.5-a213fd11-6de05adc.tar.xz
+          tar -xJf /tmp/MobileVLCKit.tar.xz -C /tmp
+          mv /tmp/MobileVLCKit-binary/MobileVLCKit.xcframework ios/Vendor/
+      - name: Ядро для симулятора
+        run: ./gradlew :shared:linkDebugFrameworkIosX64 --console=plain -q
+      - name: Приложение
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install -q xcodegen
+          (cd ios && xcodegen generate -q)
+          xcodebuild -project ios/Slyx.xcodeproj -scheme Slyx -destination 'generic/platform=iOS Simulator' -configuration Debug -derivedDataPath TestBuild ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build-for-testing > build.log 2>&1 || { grep -E '(error|fatal error):' build.log | sort -u | head -120; tail -n 5 build.log; exit 1; }
+      - name: Выбранные тесты
+        run: |
+          grep -Ev '^(#|$)' .github/quick-tests > /tmp/tests || { echo "Только сборка"; exit 0; }
+          plan=$(find TestBuild/Build/Products -name '*.xctestrun' -print -quit)
+          failed=0
+          for kind in iPhone iPad; do
+            args=()
+            while read -r device method; do [ "$device" = "$kind" ] && args+=("-only-testing:SlyxUITests/SlyxUITests/$method"); done < /tmp/tests
+            [ "${#args[@]}" -gt 0 ] || continue
+            sim=$(KIND=$kind python3 -c 'import json,os,subprocess
+          devices = json.loads(subprocess.check_output(["xcrun","simctl","list","devices","available","-j"]))["devices"]
+          print(next(d["udid"] for key, group in devices.items() if "iOS" in key for d in group if d["name"].startswith(os.environ["KIND"]) and d["isAvailable"]))')
+            xcrun simctl bootstatus "$sim" -b > /dev/null
+            xcodebuild test-without-building -xctestrun "$plan" -destination "platform=iOS Simulator,id=$sim" -parallel-testing-enabled NO -resultBundlePath "$kind.xcresult" "${args[@]}" > "$kind.log" 2>&1 || failed=1
+            grep -E 'error:|Test Case .*(passed|failed)|Executed|Fatal|crash' "$kind.log" | sort -u | head -80
+            xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "shots/$kind" || true
+          done
+          exit $failed
+      - name: Снимки в ветку ci-shots
+        if: always()
+        run: |
+          [ -d shots ] || exit 0
+          rm -rf /tmp/shots && mkdir -p /tmp/shots
+          python3 - <<'PY'
+          import json, pathlib, subprocess, re
+          for folder in pathlib.Path("shots").iterdir():
+              manifest = folder / "manifest.json"
+              if not manifest.exists(): continue
+              for test in json.loads(manifest.read_text()):
+                  for item in test.get("attachments", []):
+                      name = re.sub(r"_\d+_[0-9A-F-]{36}", "", item["suggestedHumanReadableName"])
+                      if not name.endswith(".png"): continue
+                      subprocess.run(["sips", "-Z", "1100", "-s", "format", "jpeg", str(folder / item["exportedFileName"]), "--out", f"/tmp/shots/{folder.name}-{name[:-4]}.jpg"], stdout=subprocess.DEVNULL)
+          PY
+          cd /tmp/shots && git init -q -b ci-shots && git add . 
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Снимки $GITHUB_SHA [skip ci]"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" ci-shots

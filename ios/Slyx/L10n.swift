@@ -3,8 +3,10 @@ import Foundation
 
 enum L10n {
     static func t(_ key: String, _ lang: String) -> String {
-        table[lang]?[key] ?? table["en"]?[key] ?? key
+        table[lang]?[key] ?? shared[lang]?[key] ?? table["en"]?[key] ?? shared["en"]?[key] ?? key
     }
+
+    static let languages = ["ru", "en", "de", "uk"]
 
     private static let table: [String: [String: String]] = [
         "ru": ru, "en": en, "de": de, "uk": uk,
@@ -198,7 +200,7 @@ enum L10n {
         "failed": "Поток не открылся",
         "credentials": "Файл содержит данные входа. Храните его в безопасном месте.",
         "who": "Кто смотрит?", "guest": "Гость", "settings": "Настройки", "add": "Добавить",
-        "home": "Главная", "live": "Эфир", "guide": "Программа", "movies": "Фильмы", "series": "Сериалы",
+        "home": "Главная", "live": "Эфир", "guide": "Телегид", "movies": "Фильмы", "series": "Сериалы",
         "search": "Поиск", "sources": "Источники", "profiles": "Профили", "continue": "Продолжить просмотр",
         "empty": "Здесь пока ничего нет.", "needSource": "Добавьте плейлист, чтобы начать просмотр.",
         "check": "Проверить", "save": "Сохранить", "cancel": "Отмена", "delete": "Удалить",

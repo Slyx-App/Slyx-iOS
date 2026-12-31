@@ -1,149 +1,118 @@
 // Copyright (C) 2026 YAi. All rights reserved.
 import Foundation
-#if canImport(SlyxCore)
 import SlyxCore
-#endif
 
 struct ParsedPlaylist {
-    var channels: [ChannelItem]
-    var movies: [MovieItem]
-    var epg: [String]
-    var episodes: [String: [EpisodeItem]]
-    var guide: [ProgrammeItem] = []
+    var channels: [ChannelItem] = []
+    var movies: [MovieItem] = []
+    var episodes: [String: [EpisodeItem]] = [:]
+    var groups: [String] = []
+    var guides: [String] = []
+    var moviesFailed = false
+    var seriesFailed = false
+    var expiresAt: Double?
 }
 
+enum SourceFailure: Error { case code(String) }
+
+/// Переводит ответ ядра в модели приложения. Разбор и сеть — в SlyxCore, здесь только ключи с именем источника.
 enum PlaylistParser {
-    static func parse(_ text: String) -> ParsedPlaylist {
-        var stream = PlaylistStream()
-        text.enumerateLines { line, _ in stream.add(line) }
-        return stream.finish()
-    }
+    private static let chunk = 2_000
 
-    static func decode(_ json: String) -> ParsedPlaylist? {
-        guard let data = json.data(using: .utf8),
-              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+    static func convert(_ catalog: CoreCatalog, prefix: String) throws -> ParsedPlaylist {
+        if !catalog.error.isEmpty { throw SourceFailure.code(catalog.error) }
+        var result = ParsedPlaylist(groups: catalog.groups, guides: catalog.guideUrls,
+                                    moviesFailed: catalog.moviesFailed, seriesFailed: catalog.seriesFailed,
+                                    expiresAt: catalog.expiresAt > 0 ? Double(catalog.expiresAt) : nil)
         var seen = Set<String>()
-        let channels = (root["channels"] as? [[String: Any]] ?? []).compactMap { row -> ChannelItem? in
-            guard let name = row["name"] as? String else { return nil }
-            let url = row["url"] as? String ?? ""
-            let id = unique(row["id"] as? String, name: name, url: url, seen: &seen)
-            return ChannelItem(
-                id: id,
-                name: name,
-                group: (row["group"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "slyx-default-live",
-                url: url,
-                logo: row["logo"] as? String ?? "",
-                tvgId: row["tvgId"] as? String ?? "",
-                catchup: row["catchup"] as? Bool ?? false,
-                favorite: false, hidden: false, locked: row["adult"] as? Bool ?? false
-            )
-        }
-        var movies = (root["movies"] as? [[String: Any]] ?? []).compactMap { row -> MovieItem? in
-            guard let name = row["name"] as? String else { return nil }
-            let group = (row["group"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "slyx-default-movies"
-            let series = false
-            return MovieItem(
-                id: (row["id"] as? String) ?? stable(name + "|" + (row["url"] as? String ?? "")),
-                name: name,
-                group: group,
-                url: row["url"] as? String ?? "",
-                poster: row["poster"] as? String ?? "",
-                plot: row["plot"] as? String ?? "",
-                series: series,
-                watched: false,
-                position: 0
-            )
-        }
-        var episodes: [String: [EpisodeItem]] = [:]
-        for row in root["series"] as? [[String: Any]] ?? [] {
-            guard let name = row["name"] as? String else { continue }
-            let id = (row["id"] as? String) ?? stable(name)
-            movies.append(MovieItem(
-                id: id,
-                name: name,
-                group: (row["group"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "slyx-default-series",
-                url: "",
-                poster: row["poster"] as? String ?? "",
-                plot: row["plot"] as? String ?? "",
-                series: true,
-                watched: false,
-                position: 0
-            ))
-            episodes[id] = (row["episodes"] as? [[String: Any]] ?? []).compactMap { ep in
-                guard let title = ep["title"] as? String else { return nil }
-                return EpisodeItem(
-                    id: (ep["id"] as? String) ?? stable(title),
-                    seriesId: id,
-                    season: ep["season"] as? Int ?? 1,
-                    number: ep["number"] as? Int ?? 1,
-                    title: title,
-                    url: ep["url"] as? String ?? ""
-                )
+        let channels = catalog.channels
+        result.channels.reserveCapacity(channels.count)
+        for start in stride(from: 0, to: channels.count, by: chunk) {
+            autoreleasepool {
+                for ch in channels[start..<min(start + chunk, channels.count)] {
+                    let id = prefix + ch.id
+                    guard seen.insert(id).inserted else { continue }
+                    result.channels.append(ChannelItem(
+                        id: id, name: ch.name, group: named(ch.group, "slyx-default-live"), url: ch.url ?? ch.cmd ?? "",
+                        logo: ch.logo ?? "", tvgId: ch.tvgId ?? "", catchup: ch.catchup != nil,
+                        favorite: false, hidden: false, locked: ch.adult, archiveKind: ch.catchup?.type.name,
+                        archiveTemplate: ch.catchup?.source, archiveDays: ch.catchup.map { Int($0.days) },
+                        headers: headers(ch.headers.asMap()), epgShift: Int(ch.epgShiftMinutes), number: ch.number.map { Int(truncating: $0) }))
+                }
             }
         }
-        let epg = (root["epg"] as? [String]) ?? []
-        if channels.isEmpty && movies.isEmpty { return nil }
-        return ParsedPlaylist(channels: channels, movies: movies, epg: epg, episodes: episodes, guide: (try? JSONDecoder().decode([ProgrammeItem].self, from: JSONSerialization.data(withJSONObject: root["guide"] ?? []))) ?? [])
+        let movies = catalog.movies
+        for start in stride(from: 0, to: movies.count, by: chunk) {
+            autoreleasepool {
+                for item in movies[start..<min(start + chunk, movies.count)] {
+                    let id = prefix + item.id
+                    guard seen.insert(id).inserted else { continue }
+                    result.movies.append(MovieItem(
+                        id: id, name: item.name, group: named(item.group, "slyx-default-movies"), url: item.url ?? item.cmd ?? "",
+                        poster: item.poster ?? "", plot: about(item.year?.stringValue, item.rating, item.genre, item.plot),
+                        series: false, watched: false, position: 0, headers: headers(item.headers.asMap())))
+                }
+            }
+        }
+        for show in catalog.series {
+            let id = prefix + "show:" + show.id
+            guard seen.insert(id).inserted else { continue }
+            result.movies.append(MovieItem(
+                id: id, name: show.name, group: named(show.group, "slyx-default-series"), url: "", poster: show.poster ?? "",
+                plot: about(show.year?.stringValue, show.rating, show.genre, show.plot), series: true, watched: false, position: 0))
+            var list = [EpisodeItem](), known = Set<String>()
+            for season in show.seasons {
+                for episode in season.episodes where known.insert(episode.id).inserted {
+                    list.append(EpisodeItem(id: prefix + episode.id, seriesId: id, season: Int(season.number), number: Int(episode.number),
+                                            title: episode.title ?? "", url: episode.url ?? episode.cmd ?? "", headers: headers(episode.headers.asMap())))
+                }
+            }
+            if !list.isEmpty { result.episodes[id] = list }
+        }
+        return result
     }
 
-    private static func unique(_ raw: String?, name: String, url: String, seen: inout Set<String>) -> String {
-        var id = (raw?.isEmpty == false ? raw! : stable(name + "|" + url))
-        if seen.contains(id) { id = stable(name + "|" + url + "|" + id) }
-        seen.insert(id)
-        return id
+    private static func named(_ group: String?, _ fallback: String) -> String {
+        guard let group, !group.isEmpty else { return fallback }
+        return group
     }
-    private static func stable(_ text: String) -> String {
-        String(text.utf8.reduce(into: UInt64(5381)) { $0 = (($0 << 5) &+ $0) &+ UInt64($1) })
+
+    private static func headers(_ map: [String: String]) -> [String: String]? { map.isEmpty ? nil : map }
+
+    private static func about(_ year: String?, _ rating: String?, _ genre: String?, _ plot: String?) -> String {
+        let top = [year, genre, rating.flatMap { ["", "0", "0.0"].contains($0) ? nil : "★ " + $0 }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        return [top, plot ?? ""].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
 
-struct PlaylistStream {
-    private var result = ParsedPlaylist(channels: [], movies: [], epg: [], episodes: [:])
-    private var header = "#EXTM3U"
-    private var chunk = ""
-    private var count = 0
-    private var seen = Set<String>()
+/// Принимает программу частями и сразу кладёт её в базу.
+final class GuideWriter: NSObject, GuideSink, @unchecked Sendable {
+    private let catalog: CatalogStore
+    private let source: String
+    private let prefix: String
+    private var started: Bool
+    private let now = Int64(Date().timeIntervalSince1970)
+    /// Каналы, у которых есть программа сейчас или дальше: запасные адреса их не трогают.
+    private(set) var filled = Set<String>()
+    private(set) var count = 0
 
-    mutating func add(_ line: String) {
-        if line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return }
-        if line.hasPrefix("#EXTM3U") { header = line; return }
-        chunk += line + "\n"
-        if !line.hasPrefix("#") { count += 1 }
-        if count >= 512 { flush() }
+    init(catalog: CatalogStore, source: String, prefix: String = "", started: Bool = false) {
+        self.catalog = catalog
+        self.source = source
+        self.prefix = prefix
+        self.started = started
     }
 
-    private mutating func flush() {
-        guard !chunk.isEmpty else { return }
-        defer { chunk = ""; count = 0 }
+    func rows(rows: [GuideRow]) {
         autoreleasepool {
-            let batch = SlyxBridge.shared.readBatch(text: header + "\n" + chunk)
-            for ch in batch.channels where seen.insert(ch.id).inserted {
-                result.channels.append(ChannelItem(id: ch.id, name: ch.name, group: ch.group ?? "slyx-default-live",
-                    url: ch.url ?? "", logo: ch.logo ?? "", tvgId: ch.tvgId ?? "", catchup: ch.catchup != nil,
-                    favorite: false, hidden: false, locked: ch.adult, archiveKind: ch.catchup?.type.name,
-                    archiveTemplate: ch.catchup?.source, archiveDays: ch.catchup.map { Int($0.days) }))
-            }
-            for movie in batch.movies where seen.insert(movie.id).inserted {
-                result.movies.append(MovieItem(id: movie.id, name: movie.name, group: movie.group ?? "slyx-default-movies",
-                    url: movie.url ?? "", poster: movie.poster ?? "", plot: movie.plot ?? "",
-                    series: false, watched: false, position: 0))
-            }
-            for show in batch.series {
-                if seen.insert(show.id).inserted {
-                    result.movies.append(MovieItem(id: show.id, name: show.name, group: show.group ?? "slyx-default-series",
-                        url: "", poster: show.poster ?? "", plot: show.plot ?? "", series: true, watched: false, position: 0))
-                }
-                for season in show.seasons {
-                    for episode in season.episodes where seen.insert(show.id + "|" + episode.id).inserted {
-                        result.episodes[show.id, default: []].append(EpisodeItem(id: episode.id, seriesId: show.id,
-                            season: Int(season.number), number: Int(episode.number), title: episode.title ?? show.name,
-                            url: episode.url ?? ""))
-                    }
-                }
-            }
-            for address in batch.header.epgUrls where !result.epg.contains(address) { result.epg.append(address) }
+            // Прежняя программа убирается только тогда, когда новая уже пришла.
+            if !started { started = true; catalog.clearUpcoming(source: source) }
+            count += rows.count
+            catalog.add(source: source, programmes: rows.map { row in
+                let channel = prefix + row.channel
+                if row.stop > now { filled.insert(channel) }
+                return ProgrammeItem(id: row.event, channelId: channel, title: row.title, start: Double(row.start), stop: Double(row.stop), detail: row.detail)
+            })
         }
     }
-
-    mutating func finish() -> ParsedPlaylist { flush(); return result }
 }

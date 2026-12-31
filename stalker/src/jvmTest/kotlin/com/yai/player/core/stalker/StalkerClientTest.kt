@@ -399,6 +399,29 @@ class StalkerClientTest {
         )
     }
 
+    /** Весь сериал одной записью: номера серий — это «миллион + сезон × 1000 + серия». */
+    @Test
+    fun mergedSeriesSplitsIntoSeasons() = runBlocking {
+        handlers["series/get_categories"] = { "false" }
+        handlers["vod/get_ordered_list"] = {
+            """{"total_items":1,"max_page_items":14,"data":[{"id":"77","name":"Большой сериал","has_seasons":1,
+                "cmd":"ffmpeg http://vod.example/77.mkv","category_id":"3","series":[1001001,1001002,"1002001",1010012]}]}"""
+        }
+        val client = client()
+        val series = client.series().single()
+        assertEquals(listOf(1, 2, 10), series.seasons.map { it.number })
+        assertEquals(listOf(listOf(1, 2), listOf(1), listOf(12)), series.seasons.map { season -> season.episodes.map { it.number } })
+        assertEquals(4, series.seasons.flatMap { it.episodes }.map { it.id }.toSet().size)
+
+        val asked = ArrayList<Pair<String?, String?>>()
+        handlers["vod/create_link"] = { url ->
+            asked += url.queryParameter("cmd") to url.queryParameter("series")
+            """{"cmd":"ffmpeg http://vod.example/ok.mp4"}"""
+        }
+        client.streamLink(StreamRequest.EpisodeStream(series.seasons.last().episodes.single()))
+        assertEquals(listOf<Pair<String?, String?>>("/media/77.mpg" to "1010012"), asked)
+    }
+
     /** Портал не понимает movie_id и отвечает всем каталогом: чужие сериалы не должны стать «сезонами». */
     @Test
     fun portalThatIgnoresMovieIdDoesNotMixSeries() = runBlocking {
