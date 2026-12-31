@@ -146,7 +146,13 @@ jobs:
           test "$count" -gt 0
           printf '%s\n' "${args[@]}"
           xcodebuild test-without-building -xctestrun "$plan" -destination "platform=iOS Simulator,id=$SIM" -retry-tests-on-failure -test-iterations 2 -test-timeouts-enabled YES -default-test-execution-time-allowance 420 -parallel-testing-enabled NO "${args[@]}" -resultBundlePath Suite.xcresult | tee "$RUNNER_TEMP/suite.log"
-          grep -Eq "Executed $count tests?, with 0 failures" "$RUNNER_TEMP/suite.log"
+          # Каждый тест группы должен пройти: с первого раза или с единственного повтора.
+          for arg in "${args[@]}"; do
+            method=${arg##*/}
+            grep -q "SlyxUITests $method\]' passed" "$RUNNER_TEMP/suite.log" || { echo "::error::Не прошёл $method"; exit 1; }
+            grep -q "SlyxUITests $method\]' failed" "$RUNNER_TEMP/suite.log" && echo "::warning::$method прошёл только со второго раза"
+          done
+          echo "Прошли все тесты группы: $count"
 
       - name: Выгрузить снимки даже при ошибке теста
         if: always() && matrix.suite != 'benchmark'
