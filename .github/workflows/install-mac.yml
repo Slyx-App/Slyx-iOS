@@ -1,0 +1,21 @@
+# Проверка сценария установки на Mac без iPhone: настоящий ipa, подпись-пустышка.
+name: Install script
+on:
+  push:
+    branches: ['install/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: evidence-ipa
+          run-id: 53036881304
+          github-token: ${{ github.token }}
+          path: ipa
+      - run: SLYX_TEST=1 SLYX_IPA="$PWD/ipa/Slyx-unsigned.ipa" bash tools/ios/mac/install.sh || { cat ~/Slyx-iPhone/log.txt | tail -40; exit 1; }
