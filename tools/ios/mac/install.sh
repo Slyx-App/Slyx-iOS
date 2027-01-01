@@ -1,6 +1,6 @@
 #!/bin/bash
 # Ставит Slyx на подключённый iPhone или iPad.
-# Нужны: Xcode с входом в Apple ID (бесплатно), кабель и скачанный из GitHub файл evidence-ipa.
+# Нужны: Xcode с входом в Apple ID (бесплатно) и кабель. Приложение скачивается само из релиза «iphone».
 # Программа из GitHub уже собрана: здесь она только подписывается твоим Apple ID и ставится.
 main() {
 set -uo pipefail
@@ -16,15 +16,13 @@ export DEVELOPER_DIR="$app/Contents/Developer"
 xcodebuild -version 2>&1 | head -1
 xcodebuild -checkFirstLaunchStatus 2>/dev/null || stop "Открой программу Xcode один раз, согласись с условиями, отметь iOS и дождись загрузки. Потом повтори команду."
 
-echo "2 из 5. Ищу файл приложения в «Загрузках»"
+echo "2 из 5. Скачиваю Slyx"
 mkdir -p "$home"
 rm -rf "$home/work" && mkdir -p "$home/work/stub/Stub.xcodeproj"
-ipa=${SLYX_IPA:-$(ls -t "$HOME"/Downloads/Slyx-unsigned*.ipa "$HOME"/Downloads/evidence-ipa*/Slyx-unsigned*.ipa 2>/dev/null | head -1)}
+ipa=${SLYX_IPA:-}
 if [ -z "$ipa" ]; then
-  zip=$(ls -t "$HOME"/Downloads/evidence-ipa*.zip 2>/dev/null | head -1)
-  [ -n "$zip" ] || stop "В «Загрузках» нет Slyx-unsigned.ipa или evidence-ipa.zip. Скачай evidence-ipa с GitHub и повтори команду. Если Mac спросил доступ к «Загрузкам», разреши."
-  ditto -x -k "$zip" "$home/work/zip" || stop "Архив скачался не целиком. Скачай ещё раз."
-  ipa="$home/work/zip/Slyx-unsigned.ipa"
+  ipa="$home/Slyx-unsigned.ipa"
+  curl -fL --progress-bar -o "$ipa" "${SLYX_URL:-https://github.com/Slyx-App/Slyx-iOS/releases/download/iphone/Slyx-unsigned.ipa}" || stop "Не скачалось. Проверь интернет и повтори команду."
 fi
 ditto -x -k "$ipa" "$home/work/ipa" || stop "Файл приложения повреждён. Скачай ещё раз."
 slyx="$home/work/ipa/Payload/Slyx.app"
